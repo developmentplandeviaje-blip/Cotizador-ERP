@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 
 const SPEED_CONFIG = [
-  { key: 'anual', title: 'SPEED ANUAL', defaultMeta: 540000, defaultFormattedMeta: '540,000.00' },
-  { key: 'mensual', title: 'SPEED MENSUAL', defaultMeta: 45000, defaultFormattedMeta: '45,000.00' },
   { key: 'semanal', title: 'SPEED SEMANAL', defaultMeta: 10000, defaultFormattedMeta: '10,000.00' },
+  { key: 'mensual', title: 'SPEED MENSUAL', defaultMeta: 45000, defaultFormattedMeta: '45,000.00' },
+  { key: 'anual', title: 'SPEED ANUAL', defaultMeta: 540000, defaultFormattedMeta: '540,000.00' },
 ];
 
 export default function SpeedAnualCard({ 

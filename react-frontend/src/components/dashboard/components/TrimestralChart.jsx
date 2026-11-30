@@ -1,4 +1,83 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+
+/**
+ * Calculates a clean, human-friendly Y-axis scale and tick set
+ * based on the maximum data value.
+ */
+function getNiceScale(maxVal) {
+  if (!maxVal || maxVal <= 0) {
+    return { maxTick: 5, yTicks: [5, 4, 3, 2, 1, 0] };
+  }
+  if (maxVal <= 5) {
+    return { maxTick: 5, yTicks: [5, 4, 3, 2, 1, 0] };
+  }
+  if (maxVal <= 10) {
+    return { maxTick: 10, yTicks: [10, 8, 6, 4, 2, 0] };
+  }
+  if (maxVal <= 20) {
+    return { maxTick: 20, yTicks: [20, 15, 10, 5, 0] };
+  }
+  if (maxVal <= 30) {
+    return { maxTick: 30, yTicks: [30, 25, 20, 15, 10, 5, 0] };
+  }
+  if (maxVal <= 50) {
+    return { maxTick: 50, yTicks: [50, 40, 30, 20, 10, 0] };
+  }
+  if (maxVal <= 100) {
+    return { maxTick: 100, yTicks: [100, 80, 60, 40, 20, 0] };
+  }
+  if (maxVal <= 200) {
+    return { maxTick: 200, yTicks: [200, 150, 100, 50, 0] };
+  }
+  if (maxVal <= 300) {
+    return { maxTick: 300, yTicks: [300, 250, 200, 150, 100, 50, 0] };
+  }
+  if (maxVal <= 500) {
+    return { maxTick: 500, yTicks: [500, 400, 300, 200, 100, 0] };
+  }
+  if (maxVal <= 1000) {
+    return { maxTick: 1000, yTicks: [1000, 800, 600, 400, 200, 0] };
+  }
+
+  // Dynamic scale for values > 1000
+  const magnitude = Math.pow(10, Math.floor(Math.log10(maxVal)));
+  const ratio = maxVal / magnitude;
+  let step = magnitude;
+  if (ratio <= 2) step = 0.5 * magnitude;
+  else if (ratio <= 5) step = 1 * magnitude;
+  else step = 2 * magnitude;
+
+  const ceilMax = Math.ceil(maxVal / step) * step;
+  const ticks = [];
+  for (let t = ceilMax; t >= 0; t -= step) {
+    ticks.push(Math.round(t));
+  }
+  return { maxTick: ceilMax, yTicks: ticks };
+}
+
+/**
+ * Returns clean Spanish abbreviation for month names
+ */
+function getShortMonth(monthName = '') {
+  if (!monthName) return '';
+  const clean = monthName.trim().toLowerCase();
+  const map = {
+    'enero': 'Ene',
+    'febrero': 'Feb',
+    'marzo': 'Mar',
+    'abril': 'Abr',
+    'mayo': 'May',
+    'junio': 'Jun',
+    'julio': 'Jul',
+    'agosto': 'Ago',
+    'septiembre': 'Sep',
+    'setiembre': 'Sep',
+    'octubre': 'Oct',
+    'noviembre': 'Nov',
+    'diciembre': 'Dic'
+  };
+  return map[clean] || (monthName.length > 4 ? monthName.slice(0, 3) : monthName);
+}
 
 export default function TrimestralChart({
   trimestralData,
@@ -8,7 +87,29 @@ export default function TrimestralChart({
   const [activeSeries, setActiveSeries] = useState('ventas');
   const [selectedMonthIdx, setSelectedMonthIdx] = useState(2); // 0: M-2, 1: M-1, 2: Current
 
-  const yTicks = [1000, 900, 800, 700, 600, 500, 400, 300, 200, 100, 0];
+  // Responsive width detection to abbreviate month labels when card is narrow
+  const chartWrapperRef = useRef(null);
+  const [isNarrow, setIsNarrow] = useState(false);
+
+  useEffect(() => {
+    if (!chartWrapperRef.current) return;
+    const checkWidth = (w) => {
+      setIsNarrow(w < 490);
+    };
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect) {
+          checkWidth(entry.contentRect.width);
+        }
+      }
+    });
+
+    ro.observe(chartWrapperRef.current);
+    checkWidth(chartWrapperRef.current.offsetWidth);
+
+    return () => ro.disconnect();
+  }, []);
 
   // Default fallback data if backend is still loading
   const defaultData = useMemo(() => ({
@@ -48,14 +149,23 @@ export default function TrimestralChart({
   const c1 = Number(meses[1]?.cotizaciones ?? 0);
   const c2 = Number(meses[2]?.cotizaciones ?? 0);
 
-  // Coordinate mapping for SVG (540x210)
+  // Dynamic scale calculation based on actual data
+  const { maxTick, yTicks } = useMemo(() => {
+    const highestVal = Math.max(v0, v1, v2, c0, c1, c2, 0);
+    return getNiceScale(highestVal);
+  }, [v0, v1, v2, c0, c1, c2]);
+
+  // Coordinate mapping for SVG (540x228)
   // X range: 46 (start) to 525 (end)
-  // Peaks at: x0=140 (M-2), x1=285 (M-1), x2=430 (Current)
-  // Y range: 18 (val=1000) to 180 (val=0)
-  const maxTick = 1000;
+  // Peaks at: x0=140 (M-2, 25.93%), x1=285 (M-1, 52.78%), x2=430 (Current, 79.63%)
+  // Y range: 32 (val=maxTick) to 218 (val=0)
+  const yTop = 32;
+  const yBottom = 218;
+  const plotHeight = yBottom - yTop; // 186px
+
   const getY = (val) => {
     const clamped = Math.max(0, Math.min(maxTick, val));
-    return 180 - (clamped / maxTick) * 162;
+    return yBottom - (clamped / maxTick) * plotHeight;
   };
 
   const computeWavePaths = (val0, val1, val2) => {
@@ -64,19 +174,21 @@ export default function TrimestralChart({
     const y3 = getY(val2);
 
     const x0 = 46;
-    const y0 = Math.min(176, y1 + (180 - y1) * 0.35);
+    const y0 = Math.min(yBottom, y1 + (yBottom - y1) * 0.35);
 
     const x1 = 140;
     const x12 = 212.5;
-    const y12 = Math.min(176, Math.max(y1, y2) + 26);
+    const valley12 = Math.max(y1, y2) + (yBottom - Math.max(y1, y2)) * 0.45;
+    const y12 = Math.min(yBottom, valley12);
 
     const x2 = 285;
     const x23 = 357.5;
-    const y23 = Math.min(176, Math.max(y2, y3) + 26);
+    const valley23 = Math.max(y2, y3) + (yBottom - Math.max(y2, y3)) * 0.45;
+    const y23 = Math.min(yBottom, valley23);
 
     const x3 = 430;
     const x4 = 525;
-    const y4 = Math.min(176, y3 + (180 - y3) * 0.38);
+    const y4 = Math.min(yBottom, y3 + (yBottom - y3) * 0.38);
 
     const lineD = `
       M ${x0} ${y0}
@@ -89,7 +201,7 @@ export default function TrimestralChart({
     `;
 
     const areaD = `
-      M ${x0} 180
+      M ${x0} ${yBottom}
       L ${x0} ${y0}
       C ${x0 + 40} ${y0}, ${x1 - 40} ${y1}, ${x1} ${y1}
       C ${x1 + 35} ${y1}, ${x12 - 35} ${y12}, ${x12} ${y12}
@@ -97,15 +209,15 @@ export default function TrimestralChart({
       C ${x2 + 35} ${y2}, ${x23 - 35} ${y23}, ${x23} ${y23}
       C ${x23 + 35} ${y23}, ${x3 - 35} ${y3}, ${x3} ${y3}
       C ${x3 + 40} ${y3}, ${x4 - 30} ${y4}, ${x4} ${y4}
-      L ${x4} 180
+      L ${x4} ${yBottom}
       Z
     `;
 
     return { lineD, areaD, points: [{ x: x1, y: y1 }, { x: x2, y: y2 }, { x: x3, y: y3 }] };
   };
 
-  const blueWave = useMemo(() => computeWavePaths(v0, v1, v2), [v0, v1, v2]);
-  const orangeWave = useMemo(() => computeWavePaths(c0, c1, c2), [c0, c1, c2]);
+  const blueWave = useMemo(() => computeWavePaths(v0, v1, v2), [v0, v1, v2, maxTick]);
+  const orangeWave = useMemo(() => computeWavePaths(c0, c1, c2), [c0, c1, c2, maxTick]);
 
   // Active tooltip position based on selected month (0, 1, or 2)
   const activeWave = activeSeries === 'ventas' ? blueWave : orangeWave;
@@ -118,12 +230,12 @@ export default function TrimestralChart({
     <div 
       className="dash-card" 
       style={{ 
-        padding: '20px 24px 16px 24px', 
+        padding: '22px 24px 18px 24px', 
         display: 'flex', 
         flexDirection: 'column',
-        justifyContent: 'space-between',
         height: '100%',
-        minHeight: '340px'
+        minHeight: '340px',
+        boxSizing: 'border-box'
       }}
     >
       {/* Header Row */}
@@ -169,179 +281,240 @@ export default function TrimestralChart({
         </div>
       </div>
 
-      {/* SVG Wave Chart Container */}
-      <div style={{ width: '100%', height: '210px', position: 'relative' }}>
-        <svg width="100%" height="100%" viewBox="0 0 540 210" preserveAspectRatio="none">
-          <defs>
-            {/* Orange Gradient Fill */}
-            <linearGradient id="chartOrangeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="rgba(255, 115, 0, 0.75)" />
-              <stop offset="50%" stopColor="rgba(255, 115, 0, 0.35)" />
-              <stop offset="100%" stopColor="rgba(255, 115, 0, 0.0)" />
-            </linearGradient>
+      {/* SVG Wave Chart Container - Expands to fill available vertical space */}
+      <div 
+        ref={chartWrapperRef}
+        style={{ width: '100%', flex: 1, minHeight: '220px', display: 'flex', flexDirection: 'column' }}
+      >
+        {/* SVG Chart Area with 100% Crisp HTML Overlays */}
+        <div style={{ position: 'relative', width: '100%', flex: 1, minHeight: '180px' }}>
+          <svg 
+            width="100%" 
+            height="100%" 
+            viewBox="0 0 540 228" 
+            preserveAspectRatio="none"
+            style={{ width: '100%', height: '100%', display: 'block' }}
+          >
+            <defs>
+              {/* Orange Gradient Fill */}
+              <linearGradient id="chartOrangeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="rgba(255, 115, 0, 0.75)" />
+                <stop offset="50%" stopColor="rgba(255, 115, 0, 0.35)" />
+                <stop offset="100%" stopColor="rgba(255, 115, 0, 0.0)" />
+              </linearGradient>
 
-            {/* Blue Gradient Fill */}
-            <linearGradient id="chartBlueGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="rgba(0, 162, 255, 0.85)" />
-              <stop offset="50%" stopColor="rgba(0, 110, 255, 0.4)" />
-              <stop offset="100%" stopColor="rgba(0, 70, 255, 0.0)" />
-            </linearGradient>
+              {/* Blue Gradient Fill */}
+              <linearGradient id="chartBlueGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="rgba(0, 162, 255, 0.85)" />
+                <stop offset="50%" stopColor="rgba(0, 110, 255, 0.4)" />
+                <stop offset="100%" stopColor="rgba(0, 70, 255, 0.0)" />
+              </linearGradient>
 
-            {/* Glowing lines filter */}
-            <filter id="neonLineGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="2.5" result="blur" />
-              <feComposite in="SourceGraphic" in2="blur" operator="over" />
-            </filter>
-          </defs>
+              {/* Glowing lines filter */}
+              <filter id="neonLineGlow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="2.5" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              </filter>
+            </defs>
 
-          {/* Grid lines and Y labels */}
-          {yTicks.map((val, idx) => {
-            const yPos = 18 + idx * 16.2; // from 18 to 180
-            return (
-              <g key={val}>
-                {/* Y-axis label */}
-                <text
-                  x="38"
-                  y={yPos + 3.5}
-                  textAnchor="end"
-                  fill="rgba(255, 255, 255, 0.65)"
-                  fontSize="9.5"
-                  fontWeight="500"
-                >
-                  {val}
-                </text>
-                {/* Dashed horizontal line */}
+            {/* Dynamic Grid lines */}
+            {yTicks.map((val, idx) => {
+              const yPos = yTop + (idx / Math.max(1, yTicks.length - 1)) * plotHeight;
+              const isZeroLine = val === 0;
+              return (
                 <line
+                  key={`line-${val}-${idx}`}
                   x1="46"
                   y1={yPos}
                   x2="525"
                   y2={yPos}
-                  stroke={val === 0 ? "rgba(255, 255, 255, 0.5)" : "rgba(255, 255, 255, 0.16)"}
-                  strokeWidth={val === 0 ? "1.5" : "1"}
-                  strokeDasharray={val === 0 ? "none" : "3,3"}
+                  stroke={isZeroLine ? "rgba(255, 255, 255, 0.45)" : "rgba(255, 255, 255, 0.16)"}
+                  strokeWidth={isZeroLine ? "1.5" : "1"}
+                  strokeDasharray={isZeroLine ? "none" : "3,3"}
                 />
-              </g>
-            );
-          })}
+              );
+            })}
 
-          {/* ORANGE WAVE (Cotizaciones) */}
-          <path
-            d={orangeWave.areaD}
-            fill="url(#chartOrangeGrad)"
-            opacity={activeSeries === 'cotizaciones' ? 0.95 : 0.45}
-            style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
-            onClick={() => setActiveSeries('cotizaciones')}
-          />
-          <path
-            d={orangeWave.lineD}
-            fill="none"
-            stroke="#ff7300"
-            strokeWidth={activeSeries === 'cotizaciones' ? 3.2 : 2.0}
-            filter="url(#neonLineGlow)"
-            opacity={activeSeries === 'cotizaciones' ? 1 : 0.65}
-            style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
-            onClick={() => setActiveSeries('cotizaciones')}
-          />
-
-          {/* BLUE WAVE (Ventas) */}
-          <path
-            d={blueWave.areaD}
-            fill="url(#chartBlueGrad)"
-            opacity={activeSeries === 'ventas' ? 0.95 : 0.4}
-            style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
-            onClick={() => setActiveSeries('ventas')}
-          />
-          <path
-            d={blueWave.lineD}
-            fill="none"
-            stroke="#00a2ff"
-            strokeWidth={activeSeries === 'ventas' ? 3.2 : 2.0}
-            filter="url(#neonLineGlow)"
-            opacity={activeSeries === 'ventas' ? 1 : 0.65}
-            style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
-            onClick={() => setActiveSeries('ventas')}
-          />
-
-          {/* Interactive Month Dots for active series */}
-          {activeWave.points.map((pt, idx) => (
-            <g 
-              key={idx} 
-              style={{ cursor: 'pointer' }} 
-              onClick={() => setSelectedMonthIdx(idx)}
-            >
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r={selectedMonthIdx === idx ? 5.5 : 4}
-                fill="#ffffff"
-                stroke={activeSeries === 'ventas' ? '#00a2ff' : '#ff7300'}
-                strokeWidth={selectedMonthIdx === idx ? 2.5 : 1.8}
-                filter="drop-shadow(0 0 6px rgba(0,0,0,0.5))"
-                style={{ transition: 'all 0.25s ease' }}
-              />
-            </g>
-          ))}
-
-          {/* Floating Tooltip Pill over Active Month Peak */}
-          <g 
-            transform={`translate(${activeMonthPoint.x}, ${activeMonthPoint.y - 10})`}
-            style={{ transition: 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)', pointerEvents: 'none' }}
-          >
-            {/* Tooltip Badge */}
-            <rect
-              x="-18"
-              y="-19"
-              width="36"
-              height="18"
-              rx="4"
-              fill="#ffffff"
-              stroke={activeSeries === 'ventas' ? '#00a2ff' : '#ff7300'}
-              strokeWidth="1.4"
-              filter="drop-shadow(0 2px 5px rgba(0,0,0,0.45))"
+            {/* ORANGE WAVE (Cotizaciones) */}
+            <path
+              d={orangeWave.areaD}
+              fill="url(#chartOrangeGrad)"
+              opacity={activeSeries === 'cotizaciones' ? 0.95 : 0.45}
+              style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
+              onClick={() => setActiveSeries('cotizaciones')}
             />
-            {/* Arrow pointer */}
-            <polygon 
-              points="-4,-1 4,-1 0,4" 
-              fill="#ffffff" 
+            <path
+              d={orangeWave.lineD}
+              fill="none"
+              stroke="#ff7300"
+              strokeWidth={activeSeries === 'cotizaciones' ? 3.2 : 2.0}
+              filter="url(#neonLineGlow)"
+              opacity={activeSeries === 'cotizaciones' ? 1 : 0.65}
+              style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
+              onClick={() => setActiveSeries('cotizaciones')}
             />
-            {/* Value text */}
-            <text
-              x="0"
-              y="-6.5"
-              textAnchor="middle"
-              fill="#0f172a"
-              fontSize="9.5"
-              fontWeight="800"
-            >
-              {activeMonthVal}
-            </text>
-          </g>
 
-          {/* X Axis Month Labels */}
-          {meses.map((m, idx) => {
-            const xPos = idx === 0 ? 140 : idx === 1 ? 285 : 430;
-            const isSelected = selectedMonthIdx === idx;
-            return (
-              <text 
-                key={m.mes || idx} 
-                x={xPos} 
-                y="202" 
-                textAnchor="middle" 
-                fill={isSelected ? '#ffffff' : 'rgba(255,255,255,0.7)'} 
-                fontSize="11" 
-                fontWeight={isSelected ? "800" : "600"}
-                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+            {/* BLUE WAVE (Ventas) */}
+            <path
+              d={blueWave.areaD}
+              fill="url(#chartBlueGrad)"
+              opacity={activeSeries === 'ventas' ? 0.95 : 0.4}
+              style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
+              onClick={() => setActiveSeries('ventas')}
+            />
+            <path
+              d={blueWave.lineD}
+              fill="none"
+              stroke="#00a2ff"
+              strokeWidth={activeSeries === 'ventas' ? 3.2 : 2.0}
+              filter="url(#neonLineGlow)"
+              opacity={activeSeries === 'ventas' ? 1 : 0.65}
+              style={{ transition: 'all 0.4s ease', cursor: 'pointer' }}
+              onClick={() => setActiveSeries('ventas')}
+            />
+
+            {/* Interactive Month Dots for active series */}
+            {activeWave.points.map((pt, idx) => (
+              <g 
+                key={idx} 
+                style={{ cursor: 'pointer' }} 
                 onClick={() => setSelectedMonthIdx(idx)}
               >
-                {m.mes}
-              </text>
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={selectedMonthIdx === idx ? 5.5 : 4}
+                  fill="#ffffff"
+                  stroke={activeSeries === 'ventas' ? '#00a2ff' : '#ff7300'}
+                  strokeWidth={selectedMonthIdx === idx ? 2.5 : 1.8}
+                  filter="drop-shadow(0 0 6px rgba(0,0,0,0.5))"
+                  style={{ transition: 'all 0.25s ease' }}
+                />
+              </g>
+            ))}
+          </svg>
+
+          {/* Y Axis Numbers - 100% Sharp HTML Typography, immune to SVG aspect-ratio blurring */}
+          <div 
+            style={{ 
+              position: 'absolute', 
+              left: 0, 
+              top: 0, 
+              width: '8%', 
+              height: '100%', 
+              pointerEvents: 'none' 
+            }}
+          >
+            {yTicks.map((val, idx) => {
+              const yPosPercent = ((yTop + (idx / Math.max(1, yTicks.length - 1)) * plotHeight) / 228) * 100;
+              return (
+                <span
+                  key={`ytick-${val}-${idx}`}
+                  style={{
+                    position: 'absolute',
+                    top: `${yPosPercent}%`,
+                    right: '6px',
+                    transform: 'translateY(-50%)',
+                    fontSize: '0.70rem',
+                    fontWeight: '600',
+                    color: 'rgba(255, 255, 255, 0.65)',
+                    userSelect: 'none',
+                    lineHeight: 1
+                  }}
+                >
+                  {val}
+                </span>
+              );
+            })}
+          </div>
+
+          {/* Floating Tooltip Pill over Active Month Peak - 100% Sharp HTML */}
+          <div
+            style={{
+              position: 'absolute',
+              left: `${(activeMonthPoint.x / 540) * 100}%`,
+              top: `${(activeMonthPoint.y / 228) * 100}%`,
+              transform: 'translate(-50%, -100%) translateY(-8px)',
+              transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1), top 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+              pointerEvents: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              zIndex: 10
+            }}
+          >
+            {/* Tooltip Badge */}
+            <div
+              style={{
+                background: '#ffffff',
+                border: `1.5px solid ${activeSeries === 'ventas' ? '#00a2ff' : '#ff7300'}`,
+                borderRadius: '4px',
+                padding: '2px 9px',
+                fontSize: '0.75rem',
+                fontWeight: '800',
+                color: '#0f172a',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.45)',
+                whiteSpace: 'nowrap',
+                lineHeight: 1.2
+              }}
+            >
+              {activeMonthVal}
+            </div>
+            {/* Arrow pointer */}
+            <div
+              style={{
+                width: 0,
+                height: 0,
+                borderLeft: '4.5px solid transparent',
+                borderRight: '4.5px solid transparent',
+                borderTop: '5px solid #ffffff',
+                marginTop: '-0.5px'
+              }}
+            />
+          </div>
+        </div>
+
+        {/* X Axis Month Labels - Rendered in HTML for 100% sharp typography with zero blurriness */}
+        <div 
+          style={{ 
+            position: 'relative', 
+            width: '100%', 
+            height: '24px', 
+            marginTop: '4px' 
+          }}
+        >
+          {meses.map((m, idx) => {
+            const leftPercent = idx === 0 ? '25.93%' : idx === 1 ? '52.78%' : '79.63%';
+            const isSelected = selectedMonthIdx === idx;
+            const displayName = isNarrow ? getShortMonth(m.mes) : m.mes;
+            return (
+              <span 
+                key={m.mes || idx} 
+                onClick={() => setSelectedMonthIdx(idx)}
+                style={{ 
+                  position: 'absolute',
+                  left: leftPercent,
+                  transform: 'translateX(-50%)',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  fontSize: isNarrow ? '0.78rem' : '0.84rem',
+                  fontWeight: isSelected ? '800' : '600',
+                  color: isSelected ? '#ffffff' : 'rgba(255,255,255,0.7)',
+                  whiteSpace: 'nowrap',
+                  userSelect: 'none',
+                  letterSpacing: '0.2px'
+                }}
+                title={m.mes}
+              >
+                {displayName}
+              </span>
             );
           })}
-        </svg>
+        </div>
       </div>
 
       {/* Bottom Legend (Interactive Clickable Series Selectors) */}
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '32px', marginTop: '6px' }}>
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '32px', marginTop: '10px' }}>
         {/* Ventas Selector */}
         <button
           type="button"

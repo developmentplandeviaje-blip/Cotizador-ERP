@@ -328,9 +328,18 @@ class DashboardController extends Controller
         $totalMensual = (float) ($speedStats->total_mensual ?? 0);
         $totalSemanal = (float) ($speedStats->total_semanal ?? 0);
 
-        $metaAnual = 540000.0;
-        $metaMensual = 45000.0;
-        $metaSemanal = 10000.0;
+        // Metas:
+        // Individual (Asesores, Freelancers, Aliados): Semanal = 5,000 USD | Mensual = 22,500 USD | Anual = 270,000 USD
+        // General / Administrador: Semanal = 10,000 USD | Mensual = 45,000 USD | Anual = 540,000 USD
+        if ($isAsesor || $isFreelancer || $isAliado || !$canViewAll) {
+            $metaAnual = 270000.0;
+            $metaMensual = 22500.0;
+            $metaSemanal = 5000.0;
+        } else {
+            $metaAnual = 540000.0;
+            $metaMensual = 45000.0;
+            $metaSemanal = 10000.0;
+        }
 
         $speedData = [
             'anual' => [
@@ -543,7 +552,7 @@ class DashboardController extends Controller
         }
 
         $fichasRows = $fichasQuery->orderByDesc('v.id')
-            ->limit(18)
+            ->limit(30)
             ->get();
 
         $fichasIds = $fichasRows->pluck('id')->toArray();

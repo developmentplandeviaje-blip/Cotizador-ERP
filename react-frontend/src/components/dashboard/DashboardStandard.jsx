@@ -91,11 +91,10 @@ export default function DashboardStandard({ user, onNavigate, onUserChange }) {
             <div />
           )}
 
-          {/* Top Center: Monthly Goal Card */}
+          {/* Top Center: Goal Card (Semanal / Mensual Paginado) */}
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <MonthlyGoalCard 
-              meta={data.speed?.mensual?.formatted_meta || "45,000.00"} 
-              totalRecibido={data.speed?.mensual?.formatted_total || "0.00"} 
+              speedData={data.speed}
               moneda="USD" 
             />
           </div>

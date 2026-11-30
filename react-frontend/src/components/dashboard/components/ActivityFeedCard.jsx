@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 
 export default function ActivityFeedCard({
   items = [],
@@ -9,31 +9,78 @@ export default function ActivityFeedCard({
   const [statusFilter, setStatusFilter] = useState('todos'); // 'todos' | 'venta' | 'cotizacion' | 'nota_credito'
   const [currentPage, setCurrentPage] = useState(0); // 0, 1, 2
 
-  // 18 Realistic Items (3 full pages of 6) matching Ventas Agencia exactly
+  // Card reference and dynamic capacity between 6 and 10 items
+  const cardRef = useRef(null);
+  const [itemsPerPage, setItemsPerPage] = useState(8);
+
+  useEffect(() => {
+    if (!cardRef.current) return;
+    const calculateCapacity = (height) => {
+      // Non-list overhead inside card:
+      // Padding top (16px) + Padding bottom (12px) = 28px
+      // Search bar + margin = ~42px
+      // Bottom dots + margin = ~26px
+      // Gap between sections = ~16px
+      // Total overhead ≈ 112px
+      const availableListHeight = Math.max(0, height - 112);
+      // Each pill has ~36px height + gap ~6px ≈ 42px
+      const calculated = Math.floor(availableListHeight / 42);
+      // Dynamically vary between 6 and 10 items per page depending on size
+      const clamped = Math.max(6, Math.min(10, calculated));
+      setItemsPerPage(clamped);
+    };
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect) {
+          calculateCapacity(entry.contentRect.height);
+        }
+      }
+    });
+
+    ro.observe(cardRef.current);
+    calculateCapacity(cardRef.current.offsetHeight);
+
+    return () => ro.disconnect();
+  }, []);
+
+  // 30 Realistic Items (3 full pages of 10) matching Ventas Agencia exactly
   const defaultItems = useMemo(() => [
-    // Página 1 (0-5)
+    // Página 1 (0-9)
     { id: 16039, numero_ficha: 'EM16039', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'asg xcdevf', fecha: '18/11/2026', total: 520, amount: '520 USD', scope: 'agencia' },
     { id: 16038, numero_ficha: 'OJ16038', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'juan perez', fecha: '13/11/2026', total: 4856, amount: '4856 USD', scope: 'agencia' },
     { id: 16037, numero_ficha: 'OJ16037', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'maria andrae', fecha: '13/11/2026', total: 4185, amount: '4185 USD', scope: 'agencia' },
     { id: 16036, numero_ficha: '15486', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'Miguel Azuaje Gonzalez', fecha: '12/11/2026', total: 425, amount: '425 USD', scope: 'agencia' },
     { id: 16035, numero_ficha: '15485', type: 'nota_credito', color: 'red', estado: 'Nota de Crédito', cliente: 'Roxana Vivas', fecha: '12/11/2026', total: 110, amount: '110 USD', scope: 'agencia' },
     { id: 16034, numero_ficha: '15484', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Luz Maria Ferrer', fecha: '12/11/2026', total: 120, amount: '120 USD', scope: 'agencia' },
-
-    // Página 2 (6-11)
     { id: 16033, numero_ficha: '15483', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Ruby Romero', fecha: '12/11/2026', total: 2914, amount: '2914 USD', scope: 'agencia' },
     { id: 16032, numero_ficha: '15482', type: 'venta', color: 'green', estado: 'Venta', cliente: 'javier scharbay', fecha: '11/11/2026', total: 0, amount: '0 USD', scope: 'agencia' },
     { id: 16030, numero_ficha: '15480', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Giancarlo Gera', fecha: '11/11/2026', total: 770, amount: '770 USD', scope: 'agencia' },
     { id: 16029, numero_ficha: '15479', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Gianandres Gera Torres', fecha: '11/11/2026', total: 260, amount: '260 USD', scope: 'agencia' },
+
+    // Página 2 (10-19)
     { id: 16028, numero_ficha: '15478', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'Sra. .', fecha: '10/11/2026', total: 1850, amount: '1850 USD', scope: 'agencia' },
     { id: 16027, numero_ficha: '15477', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Charlis Peña', fecha: '11/11/2026', total: 310, amount: '310 USD', scope: 'agencia' },
-
-    // Página 3 (12-17)
     { id: 16025, numero_ficha: '15475', type: 'venta', color: 'green', estado: 'Venta', cliente: 'William Malave', fecha: '11/11/2026', total: 844, amount: '844 USD', scope: 'agencia' },
     { id: 16024, numero_ficha: '15474', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'Juan Rodriguez', fecha: '10/11/2026', total: 740, amount: '740 USD', scope: 'agencia' },
     { id: 16023, numero_ficha: '15473', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Jean Fajardo', fecha: '10/11/2026', total: 780, amount: '780 USD', scope: 'agencia' },
     { id: 16022, numero_ficha: '15472', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Charlis Peña', fecha: '10/11/2026', total: 358, amount: '358 USD', scope: 'agencia' },
     { id: 16019, numero_ficha: '15469', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'Sra. .', fecha: '10/11/2026', total: 1175, amount: '1175 USD', scope: 'agencia' },
     { id: 16018, numero_ficha: '15468', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Jorge Luis Moreno Saez', fecha: '10/11/2026', total: 154, amount: '154 USD', scope: 'agencia' },
+    { id: 16017, numero_ficha: '15467', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'Ana Carolina Salazar', fecha: '09/11/2026', total: 620, amount: '620 USD', scope: 'agencia' },
+    { id: 16016, numero_ficha: '15466', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Carlos Mendez', fecha: '09/11/2026', total: 430, amount: '430 USD', scope: 'agencia' },
+
+    // Página 3 (20-29)
+    { id: 16015, numero_ficha: '15465', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Daniela Gutierrez', fecha: '08/11/2026', total: 950, amount: '950 USD', scope: 'agencia' },
+    { id: 16014, numero_ficha: '15464', type: 'nota_credito', color: 'red', estado: 'Nota de Crédito', cliente: 'Roberto Gomez', fecha: '08/11/2026', total: 85, amount: '85 USD', scope: 'agencia' },
+    { id: 16013, numero_ficha: '15463', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Elena Marquez', fecha: '07/11/2026', total: 1200, amount: '1200 USD', scope: 'agencia' },
+    { id: 16012, numero_ficha: '15462', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'Fernando Lopez', fecha: '07/11/2026', total: 340, amount: '340 USD', scope: 'agencia' },
+    { id: 16011, numero_ficha: '15461', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Patricia Suarez', fecha: '06/11/2026', total: 680, amount: '680 USD', scope: 'agencia' },
+    { id: 16010, numero_ficha: '15460', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Manuel Hernandez', fecha: '06/11/2026', total: 510, amount: '510 USD', scope: 'agencia' },
+    { id: 16009, numero_ficha: '15459', type: 'cotizacion', color: 'orange', estado: 'Cotización', cliente: 'Valeria Castro', fecha: '05/11/2026', total: 890, amount: '890 USD', scope: 'agencia' },
+    { id: 16008, numero_ficha: '15458', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Gabriel Ramos', fecha: '05/11/2026', total: 310, amount: '310 USD', scope: 'agencia' },
+    { id: 16007, numero_ficha: '15457', type: 'nota_credito', color: 'red', estado: 'Nota de Crédito', cliente: 'Lucia Morales', fecha: '04/11/2026', total: 150, amount: '150 USD', scope: 'agencia' },
+    { id: 16006, numero_ficha: '15456', type: 'venta', color: 'green', estado: 'Venta', cliente: 'Hector Ortiz', fecha: '04/11/2026', total: 720, amount: '720 USD', scope: 'agencia' },
   ], []);
 
   const rawItems = items && items.length > 0 ? items : defaultItems;
@@ -57,8 +104,7 @@ export default function ActivityFeedCard({
     });
   }, [rawItems, searchTerm, statusFilter]);
 
-  // Paginación de 6 elementos por página
-  const itemsPerPage = 6;
+  // Paginación dinámica según capacidad (6 a 10 elementos por página)
   const totalPages = Math.min(3, Math.max(1, Math.ceil(filteredItems.length / itemsPerPage)));
 
   // Asegurar índice de página válido
@@ -80,15 +126,17 @@ export default function ActivityFeedCard({
 
   return (
     <div 
+      ref={cardRef}
       className="dash-card" 
       style={{ 
         padding: '16px 18px 12px 18px', 
         display: 'flex', 
         flexDirection: 'column', 
         justifyContent: 'space-between',
-        gap: '12px',
+        gap: '10px',
         height: '100%',
-        minHeight: '390px'
+        minHeight: '390px',
+        boxSizing: 'border-box'
       }}
     >
       {/* Top Search & Filter Bar */}
@@ -139,14 +187,15 @@ export default function ActivityFeedCard({
         </button>
       </div>
 
-      {/* Pill List (6 items displayed per page) */}
+      {/* Pill List (Dynamically 6 to 10 items displayed to fill available space without gaps) */}
       <div 
         style={{ 
           display: 'flex', 
           flexDirection: 'column', 
-          gap: '8px',
+          justifyContent: paginatedItems.length < itemsPerPage ? 'flex-start' : 'space-between',
+          gap: '6px',
           flex: 1,
-          justifyContent: 'flex-start'
+          overflow: 'hidden'
         }}
       >
         {paginatedItems.length === 0 ? (
@@ -177,8 +226,10 @@ export default function ActivityFeedCard({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '6px 14px',
-                  gap: '8px'
+                  padding: '5px 14px',
+                  gap: '8px',
+                  minHeight: '34px',
+                  boxSizing: 'border-box'
                 }}
               >
                 {/* 1. Nombre del cliente */}
@@ -265,7 +316,7 @@ export default function ActivityFeedCard({
         )}
       </div>
 
-      {/* Bottom Paginator (3 dots, White when selected, NO orange) */}
+      {/* Bottom Paginator (Dots matching totalPages, max 3) */}
       <div 
         className="dash-dots" 
         style={{ 
@@ -276,7 +327,7 @@ export default function ActivityFeedCard({
           gap: '8px'
         }}
       >
-        {[0, 1, 2].map((idx) => {
+        {Array.from({ length: totalPages }).map((_, idx) => {
           const isSelected = safePage === idx;
           return (
             <button
