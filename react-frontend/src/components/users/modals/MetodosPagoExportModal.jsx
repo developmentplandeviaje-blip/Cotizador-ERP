@@ -2,6 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import html2canvas from '../../../utils/html2canvas';
 import logonaranja from '../../../assets/logonaranjapdv.png';
+import imgMetodos from '../../../assets/Metodosdepago.svg';
+import imgStar from '../../../assets/star-fill.svg';
+import imgDivisas from '../../../assets/Divisas.svg';
+import imgBanco from '../../../assets/cuenta-bancaria.svg';
+import imgDigital from '../../../assets/cuenta-digital.svg';
 import { showToast } from '../../../utils/toast';
 
 export default function MetodosPagoExportModal({
@@ -316,7 +321,7 @@ export default function MetodosPagoExportModal({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '1.25rem' }}>💳</span>
+            <img src={imgMetodos} alt="" style={{ width: '24px', height: '24px', objectFit: 'contain' }} />
             <div>
               <h3 style={{ margin: 0, fontSize: '1.125rem', color: '#F8FAFC', fontWeight: 700 }}>
                 Métodos de Pago • {asesorName}
@@ -346,7 +351,11 @@ export default function MetodosPagoExportModal({
               }}
               title="Guardar o Imprimir en PDF"
             >
-              📄 Guardar PDF
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
+              <span>Guardar PDF</span>
             </button>
 
             <button
@@ -369,7 +378,12 @@ export default function MetodosPagoExportModal({
               }}
               title="Descargar imagen PNG para enviar por WhatsApp"
             >
-              🖼️ {isExporting ? 'Generando...' : 'Descargar Imagen'}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+              <span>{isExporting ? 'Generando...' : 'Descargar Imagen'}</span>
             </button>
 
             <button
@@ -390,7 +404,10 @@ export default function MetodosPagoExportModal({
               }}
               title="Copiar texto para WhatsApp"
             >
-              💬 Copiar Texto
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+              <span>Copiar Texto</span>
             </button>
 
             <button
@@ -424,10 +441,34 @@ export default function MetodosPagoExportModal({
           }}
         >
           {[
-            { id: 'todos', label: '🌟 Todos los Métodos', count: allMetodos.length },
-            { id: 'divisas', label: '💵 Divisas (USD)', count: divisasMetodos.length },
-            { id: 'bolivares', label: '🏦 Bolívares (Bs)', count: bolivaresMetodos.length },
-            { id: 'provisional', label: '⚡ Bolívares Provisional', count: provisionalMetodos.length },
+            {
+              id: 'todos',
+              label: 'Todos los Métodos',
+              count: allMetodos.length,
+              icon: <img src={imgStar} alt="" style={{ width: '14px', height: '14px', objectFit: 'contain' }} />,
+            },
+            {
+              id: 'divisas',
+              label: 'Divisas (USD)',
+              count: divisasMetodos.length,
+              icon: <img src={imgDivisas} alt="" style={{ width: '14px', height: '14px', objectFit: 'contain' }} />,
+            },
+            {
+              id: 'bolivares',
+              label: 'Bolívares (Bs)',
+              count: bolivaresMetodos.length,
+              icon: <img src={imgBanco} alt="" style={{ width: '14px', height: '14px', objectFit: 'contain' }} />,
+            },
+            {
+              id: 'provisional',
+              label: 'Bolívares Provisional',
+              count: provisionalMetodos.length,
+              icon: (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FACC15" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+              ),
+            },
           ].map((cat) => {
             const isActive = activeCategory === cat.id;
             return (
@@ -451,6 +492,7 @@ export default function MetodosPagoExportModal({
                   whiteSpace: 'nowrap',
                 }}
               >
+                {cat.icon}
                 <span>{cat.label}</span>
                 <span
                   style={{
@@ -627,9 +669,11 @@ export default function MetodosPagoExportModal({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontSize: '1.1rem' }}>
-                            {isDigital ? '💳' : isBs ? '🏦' : '💵'}
-                          </span>
+                          <img
+                            src={isDigital ? imgDigital : isBs ? imgBanco : imgDivisas}
+                            alt=""
+                            style={{ width: '18px', height: '18px', objectFit: 'contain' }}
+                          />
                           <span style={{ fontWeight: 800, fontSize: '0.875rem', color: '#0F172A' }}>
                             {title}
                           </span>
@@ -671,15 +715,28 @@ export default function MetodosPagoExportModal({
                                     border: 'none',
                                     background: copiedId === `digital-${m.id}` ? '#DCFCE7' : '#F1F5F9',
                                     color: copiedId === `digital-${m.id}` ? '#16A34A' : '#475569',
-                                    padding: '2px 6px',
+                                    padding: '3px 8px',
                                     borderRadius: '4px',
                                     fontSize: '0.6875rem',
                                     cursor: 'pointer',
                                     fontWeight: 600,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
                                   }}
                                   title="Copiar correo"
                                 >
-                                  {copiedId === `digital-${m.id}` ? '✓ Copiado' : '📋 Copiar'}
+                                  {copiedId === `digital-${m.id}` ? (
+                                    <>
+                                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                      <span>Copiado</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                                      <span>Copiar</span>
+                                    </>
+                                  )}
                                 </button>
                               </div>
                             </div>
@@ -774,10 +831,23 @@ export default function MetodosPagoExportModal({
                                   fontSize: '0.75rem',
                                   cursor: 'pointer',
                                   fontWeight: 600,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
                                 }}
                                 title="Copiar número de cuenta"
                               >
-                                {copiedId === `acc-${m.id}` ? '✓ Copiado' : '📋 Copiar Cuenta'}
+                                {copiedId === `acc-${m.id}` ? (
+                                  <>
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                    <span>Copiado</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                                    <span>Copiar Cuenta</span>
+                                  </>
+                                )}
                               </button>
                             </div>
 
@@ -795,7 +865,10 @@ export default function MetodosPagoExportModal({
                                 }}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <span style={{ fontSize: '1.1rem' }}>📲</span>
+                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                                    <line x1="12" y1="18" x2="12.01" y2="18" />
+                                  </svg>
                                   <div>
                                     <span style={{ display: 'block', fontSize: '0.6875rem', color: '#166534', fontWeight: 700 }}>
                                       DATOS PARA PAGO MÓVIL:
@@ -824,10 +897,23 @@ export default function MetodosPagoExportModal({
                                     fontSize: '0.75rem',
                                     cursor: 'pointer',
                                     fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
                                   }}
                                   title="Copiar teléfono"
                                 >
-                                  {copiedId === `pm-${m.id}` ? '✓ Copiado' : '📋 Copiar Teléfono'}
+                                  {copiedId === `pm-${m.id}` ? (
+                                    <>
+                                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                      <span>Copiado</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                                      <span>Copiar Teléfono</span>
+                                    </>
+                                  )}
                                 </button>
                               </div>
                             )}
@@ -851,8 +937,13 @@ export default function MetodosPagoExportModal({
                   color: '#92400E',
                 }}
               >
-                <div style={{ fontWeight: 800, marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                  ⚠️ Instrucciones para la Confirmación de su Pago:
+                <div style={{ fontWeight: 800, marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                  </svg>
+                  <span>Instrucciones para la Confirmación de su Pago:</span>
                 </div>
                 <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                   <li>
@@ -899,8 +990,13 @@ export default function MetodosPagoExportModal({
             borderTop: '1px solid rgba(255, 255, 255, 0.1)',
           }}
         >
-          <span style={{ fontSize: '0.75rem', color: '#94A3B8' }}>
-            💡 Puede descargar la imagen para enviarla directamente por WhatsApp o imprimir en PDF para clientes presenciales.
+          <span style={{ fontSize: '0.75rem', color: '#94A3B8', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+            <span>Puede descargar la imagen para enviarla directamente por WhatsApp o imprimir en PDF para clientes presenciales.</span>
           </span>
 
           <button

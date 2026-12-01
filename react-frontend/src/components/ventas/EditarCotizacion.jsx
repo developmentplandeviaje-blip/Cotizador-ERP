@@ -240,7 +240,7 @@ const createBlankItem = (tipo, context = {}) => {
         data: {
           id_aerolinea: '',
           itinerario: '',
-          fecha_vuelo: '',
+          fecha_vuelo: checkin,
           fecha_retorno: '',
           adultos: adultos + adolescente,
           ninos,
@@ -258,11 +258,11 @@ const createBlankItem = (tipo, context = {}) => {
         uid,
         tipo: 'traslado',
         titulo: 'Nuevo Traslado',
-        detalle: 'Traslado terrestre',
+        detalle: `Fecha: ${checkin}`,
         precio: 0,
         data: {
           id_traslado: '',
-          fecha_traslado: '',
+          fecha_traslado: checkin,
           fecha_retorno: '',
           precio: 0,
           costo: 0,
@@ -275,11 +275,11 @@ const createBlankItem = (tipo, context = {}) => {
         uid,
         tipo: 'excursion',
         titulo: 'Nueva Excursión',
-        detalle: 'Excursión turística',
+        detalle: `Fecha: ${checkin}`,
         precio: 0,
         data: {
           id_excursion: '',
-          fecha: '',
+          fecha: checkin,
           adultos: adultos + adolescente,
           ninos,
           infantes,
@@ -294,11 +294,11 @@ const createBlankItem = (tipo, context = {}) => {
         uid,
         tipo: 'paquete',
         titulo: 'Nuevo Paquete',
-        detalle: 'Paquete turístico',
+        detalle: `Fecha: ${checkin}`,
         precio: 0,
         data: {
           id_paquete: '',
-          fecha: '',
+          fecha: checkin,
           adultos: adultos + adolescente,
           ninos,
           infantes,
@@ -317,8 +317,8 @@ const createBlankItem = (tipo, context = {}) => {
         precio: 0,
         data: {
           id_vehiculo: '',
-          desde: '',
-          hasta: '',
+          desde: checkin,
+          hasta: checkout,
           dias: 1,
           precio_unitario: 0,
           costo: 0,
@@ -1653,43 +1653,11 @@ export default function EditarCotizacion({
     }
   };
 
-  // Objeto formateado para el visor de Informe oficial y Vouchers (sincronizado con items editados en vivo)
+  // Objeto formateado para el visor de Informe oficial
   const cotizacionParaInforme = useMemo(() => {
     if (!venta) return null;
-
-    const mergeFromItems = (tipoKey, origList = []) => {
-      const matchingItems = items.filter((it) => (it.tipo || '').toLowerCase() === tipoKey);
-      return matchingItems.map((it) => {
-        const d = it.data || {};
-        const orig = origList.find((o) => (it.id && String(o.id) === String(it.id)) || (d.id && String(o.id) === String(d.id))) || {};
-        return {
-          ...orig,
-          ...d,
-          id: it.id ?? d.id ?? orig.id,
-          total: it.precio,
-        };
-      });
-    };
-
-    const syncedHoteles = mergeFromItems('hotel', venta.hoteles || []);
-    const syncedVuelos = mergeFromItems('vuelo', venta.vuelos || []);
-    const syncedTraslados = mergeFromItems('traslado', venta.traslados || []);
-    const syncedExcursiones = mergeFromItems('excursion', venta.excursiones || []);
-    const syncedPaquetes = mergeFromItems('paquete', venta.paquetes || []);
-    const syncedVehiculos = mergeFromItems('vehiculo', venta.vehiculos || []);
-    const syncedFerries = mergeFromItems('ferry', venta.ferries || []);
-    const syncedOtros = mergeFromItems('otro', venta.otros || []);
-
     return {
       ...venta,
-      hoteles: syncedHoteles,
-      vuelos: syncedVuelos,
-      traslados: syncedTraslados,
-      excursiones: syncedExcursiones,
-      paquetes: syncedPaquetes,
-      vehiculos: syncedVehiculos,
-      ferries: syncedFerries,
-      otros: syncedOtros,
       numero_ficha: venta.numero_ficha,
       fecha: venta.fecha_creacion || venta.created_at || new Date().toISOString(),
       asesor: venta.vendedor?.name || venta.asesor || user?.name || user?.username || 'Asesor Comercial',
@@ -3176,9 +3144,19 @@ export default function EditarCotizacion({
                       fontWeight: 700,
                     }}
                   >
-                    <span>🔓 Desbloqueado (24h)</span>
-                    <span style={{ color: '#A7F3D0', fontWeight: 600, fontFamily: 'monospace', fontSize: '0.85rem' }}>
-                      ⏱️ {formatTimeRemaining(remainingSeconds)}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                      </svg>
+                      <span>Desbloqueado (24h)</span>
+                    </span>
+                    <span style={{ color: '#A7F3D0', fontWeight: 600, fontFamily: 'monospace', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                      </svg>
+                      <span>{formatTimeRemaining(remainingSeconds)}</span>
                     </span>
                   </div>
                 )}

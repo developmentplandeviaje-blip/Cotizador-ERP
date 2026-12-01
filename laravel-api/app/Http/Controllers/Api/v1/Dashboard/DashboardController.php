@@ -32,20 +32,14 @@ class DashboardController extends Controller
             $startDate = Carbon::parse($request->input('fecha_inicio'))->startOfDay();
             $endDate = Carbon::parse($request->input('fecha_fin'))->endOfDay();
         } else {
-            // Semana solicitada por defecto: 13 al 20 de noviembre de 2026
-            if ($now->year == 2026 && $now->month == 11) {
-                $startDate = Carbon::create(2026, 11, 13)->startOfDay();
-                $endDate = Carbon::create(2026, 11, 20)->endOfDay();
+            // Ciclo semanal cerrado de viernes a jueves (siempre dinámico respecto a la fecha actual)
+            if ($now->isFriday()) {
+                $currentCycleStart = $now->copy()->startOfDay();
             } else {
-                // Para otros periodos: ciclo semanal cerrado de viernes a jueves
-                if ($now->isFriday()) {
-                    $currentCycleStart = $now->copy()->startOfDay();
-                } else {
-                    $currentCycleStart = $now->copy()->previous(Carbon::FRIDAY)->startOfDay();
-                }
-                $startDate = $currentCycleStart->copy()->subWeek()->startOfDay();
-                $endDate = $currentCycleStart->copy()->subDay()->endOfDay();
+                $currentCycleStart = $now->copy()->previous(Carbon::FRIDAY)->startOfDay();
             }
+            $startDate = $currentCycleStart->copy()->subWeek()->startOfDay();
+            $endDate = $currentCycleStart->copy()->subDay()->endOfDay();
         }
 
         // Consultar los 3 primeros vendedores con mayor cantidad de USD abonados

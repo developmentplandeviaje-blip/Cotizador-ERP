@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import './styles/dashboard.css';
-import DateFilterPill from './components/DateFilterPill';
+import DateFilterPill, { getLastSixWeeks } from './components/DateFilterPill';
 import UserProfileCard from './components/UserProfileCard';
 import MonthlyGoalCard from './components/MonthlyGoalCard';
 import TopVentas3DPillars from './components/TopVentas3DPillars';
@@ -11,13 +11,14 @@ import ActivityFeedCard from './components/ActivityFeedCard';
 export default function DashboardStandard({ user, onNavigate, onUserChange }) {
   const userLevel = (user?.level || '').trim().toLowerCase();
   const isFreelancer = userLevel === 'freelancer' || Boolean(user?.id_freelancer);
+  const defaultWeek = getLastSixWeeks()[0];
 
   const [data, setData] = useState({
-    rangoFecha: "13 • Nov | 20 • Nov",
-    startLabel: "13 • Nov",
-    endLabel: "20 • Nov",
-    startDate: "2026-11-13",
-    endDate: "2026-11-20",
+    rangoFecha: defaultWeek.label,
+    startLabel: defaultWeek.start,
+    endLabel: defaultWeek.end,
+    startDate: defaultWeek.startDate,
+    endDate: defaultWeek.endDate,
     topVentas: [],
     speed: null,
     trimestral: null,

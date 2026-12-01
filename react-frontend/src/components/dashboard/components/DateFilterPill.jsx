@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import calendarioIcon from '../../../assets/calendario-01.svg';
 
 const MESES_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -12,81 +13,86 @@ function formatDateToLabel(dateStr) {
   return `${day} • ${monthName}`;
 }
 
-const QUICK_WEEKS = [
-  {
-    label: "13 • Nov | 20 • Nov",
-    start: "13 • Nov",
-    end: "20 • Nov",
-    startDate: "2026-11-13",
-    endDate: "2026-11-20",
-    description: "Semana 13 al 20 de Noviembre"
-  },
-  {
-    label: "06 • Nov | 12 • Nov",
-    start: "06 • Nov",
-    end: "12 • Nov",
-    startDate: "2026-11-06",
-    endDate: "2026-11-12",
-    description: "Semana 06 al 12 de Noviembre"
-  },
-  {
-    label: "30 • Oct | 05 • Nov",
-    start: "30 • Oct",
-    end: "05 • Nov",
-    startDate: "2026-10-30",
-    endDate: "2026-11-05",
-    description: "Semana 30 de Octubre al 05 de Noviembre"
-  },
-  {
-    label: "23 • Oct | 29 • Oct",
-    start: "23 • Oct",
-    end: "29 • Oct",
-    startDate: "2026-10-23",
-    endDate: "2026-10-29",
-    description: "Semana 23 al 29 de Octubre"
-  },
-  {
-    label: "16 • Oct | 22 • Oct",
-    start: "16 • Oct",
-    end: "22 • Oct",
-    startDate: "2026-10-16",
-    endDate: "2026-10-22",
-    description: "Semana 16 al 22 de Octubre"
-  },
-  {
-    label: "28 • Ago | 04 • Sep",
-    start: "28 • Ago",
-    end: "04 • Sep",
-    startDate: "2026-08-28",
-    endDate: "2026-09-04",
-    description: "Semana 28 de Agosto al 04 de Septiembre"
+function toIsoDate(d) {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Calcula dinámicamente las últimas 6 semanas cerradas
+ * siguiendo el ciclo semanal de Viernes a Jueves (orden cronológico descendente).
+ */
+export function getLastSixWeeks(referenceDate = new Date()) {
+  const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const dayOfWeek = today.getDay(); // 0 = Dom ... 5 = Vie, 6 = Sáb
+  const daysSinceFriday = (dayOfWeek - 5 + 7) % 7;
+
+  // Inicio del ciclo actual (viernes más reciente o hoy si es viernes)
+  const currentCycleStart = new Date(today);
+  currentCycleStart.setDate(today.getDate() - daysSinceFriday);
+
+  // Última semana cerrada: viernes anterior hasta el jueves previo al ciclo actual
+  const latestWeekStart = new Date(currentCycleStart);
+  latestWeekStart.setDate(currentCycleStart.getDate() - 7);
+
+  const weeks = [];
+  for (let i = 0; i < 6; i++) {
+    const startD = new Date(latestWeekStart);
+    startD.setDate(latestWeekStart.getDate() - i * 7);
+
+    const endD = new Date(startD);
+    endD.setDate(startD.getDate() + 6); // Jueves
+
+    const startDateStr = toIsoDate(startD);
+    const endDateStr = toIsoDate(endD);
+    const startLbl = formatDateToLabel(startDateStr);
+    const endLbl = formatDateToLabel(endDateStr);
+
+    weeks.push({
+      label: `${startLbl} | ${endLbl}`,
+      start: startLbl,
+      end: endLbl,
+      startDate: startDateStr,
+      endDate: endDateStr,
+    });
   }
-];
+
+  return weeks;
+}
 
 export default function DateFilterPill({ 
-  label = "13 • Nov | 20 • Nov", 
+  label, 
   start, 
   end,
-  startDate = "2026-11-13",
-  endDate = "2026-11-20",
+  startDate,
+  endDate,
   onSelectRange,
   onClick 
 }) {
+  const quickWeeks = useMemo(() => getLastSixWeeks(), []);
+  const defaultWeek = quickWeeks[0];
+
+  const effectiveLabel = label || defaultWeek.label;
+  const effectiveStartDate = startDate || defaultWeek.startDate;
+  const effectiveEndDate = endDate || defaultWeek.endDate;
+
   const [isOpen, setIsOpen] = useState(false);
-  const [customStart, setCustomStart] = useState(startDate);
-  const [customEnd, setCustomEnd] = useState(endDate);
+  const [customStart, setCustomStart] = useState(effectiveStartDate);
+  const [customEnd, setCustomEnd] = useState(effectiveEndDate);
   const containerRef = useRef(null);
 
   let displayStart = start;
   let displayEnd = end;
 
   if (!displayStart || !displayEnd) {
-    if (label && label.includes('|')) {
-      const parts = label.split('|');
-      displayStart = parts[0]?.trim() || "13 • Nov";
-      displayEnd = parts[1]?.trim() || "20 • Nov";
+    if (effectiveLabel && effectiveLabel.includes('|')) {
+      const parts = effectiveLabel.split('|');
+      displayStart = parts[0]?.trim() || defaultWeek.start;
+      displayEnd = parts[1]?.trim() || defaultWeek.end;
     } else {
-      displayStart = label || "13 • Nov";
+      displayStart = effectiveLabel || defaultWeek.start;
       displayEnd = "";
     }
   }
@@ -173,8 +179,9 @@ export default function DateFilterPill({
       {isOpen && (
         <div className="dash-date-popover" onClick={(e) => e.stopPropagation()}>
           <div className="dash-date-popover-header">
-            <span className="dash-date-popover-title">
-              📅 Elegir Semana
+            <span className="dash-date-popover-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <img src={calendarioIcon} alt="" style={{ width: '16px', height: '16px', objectFit: 'contain' }} />
+              <span>Elegir Semana</span>
             </span>
             <button 
               type="button" 
@@ -191,8 +198,8 @@ export default function DateFilterPill({
 
           {/* Lista de semanas rápidas */}
           <div className="dash-date-quick-list">
-            {QUICK_WEEKS.map((w, idx) => {
-              const isCurrent = label.includes(w.start) && label.includes(w.end);
+            {quickWeeks.map((w, idx) => {
+              const isCurrent = effectiveLabel.includes(w.start) && effectiveLabel.includes(w.end);
               return (
                 <button
                   key={idx}

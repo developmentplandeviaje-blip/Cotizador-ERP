@@ -8,6 +8,9 @@ import Badge from '../../common/Badge';
 import Pagination from '../../common/Pagination';
 import imgAgregar from '../../../assets/Agregar.svg';
 import imgSearch from '../../../assets/lupa.svg';
+import imgStar from '../../../assets/star-fill.svg';
+import imgDivisas from '../../../assets/Divisas.svg';
+import imgBanco from '../../../assets/cuenta-bancaria.svg';
 import { showToast } from '../../../utils/toast';
 
 const NIVELES = ['Admin', 'Administracion', 'Contabilidad', 'Operativo', 'Tarifas', 'Lider', 'Asesor'];
@@ -824,10 +827,11 @@ export default function UserAgenciaList({ user: currentUser }) {
               }}
             >
               <div>
-                <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#F8FAFC', display: 'block' }}>
-                  🌟 Documento Completo de Cuentas ({linksModalUser.full_name || linksModalUser.first_name})
+                <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#F8FAFC', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <img src={imgStar} alt="" style={{ width: '15px', height: '15px', objectFit: 'contain' }} />
+                  <span>Documento Completo de Cuentas ({linksModalUser.full_name || linksModalUser.first_name})</span>
                 </span>
-                <span style={{ fontSize: '0.75rem', color: '#94A3B8' }}>
+                <span style={{ fontSize: '0.75rem', color: '#94A3B8', display: 'block', marginTop: '2px' }}>
                   Incluye todos los métodos asignados (Divisas y Bolívares) en una sola vista membretada
                 </span>
               </div>
@@ -841,7 +845,7 @@ export default function UserAgenciaList({ user: currentUser }) {
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
+                    gap: '6px',
                     padding: '8px 14px',
                     background: '#E87217',
                     border: 'none',
@@ -852,7 +856,11 @@ export default function UserAgenciaList({ user: currentUser }) {
                     cursor: 'pointer',
                   }}
                 >
-                  👁️ Ver / Exportar
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <span>Ver / Exportar</span>
                 </button>
               </div>
             </div>
@@ -860,7 +868,10 @@ export default function UserAgenciaList({ user: currentUser }) {
             {/* Fila Divisas */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', background: 'rgba(15, 23, 42, 0.4)', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '380px' }}>
-                <span style={{ fontSize: '0.8125rem', color: '#94A3B8', fontWeight: 600 }}>💵 Divisas:</span>
+                <span style={{ fontSize: '0.8125rem', color: '#94A3B8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <img src={imgDivisas} alt="" style={{ width: '15px', height: '15px', objectFit: 'contain' }} />
+                  <span>Divisas:</span>
+                </span>
                 <span style={{ fontSize: '0.8125rem', color: '#60A5FA', wordBreak: 'break-all' }}>
                   https://cotizador.plandeviaje.com.ve/metodo-de-pago/{linksModalUser.id}/divisas
                 </span>
@@ -869,10 +880,14 @@ export default function UserAgenciaList({ user: currentUser }) {
                 <button
                   type="button"
                   onClick={() => copySpecificLink(`https://cotizador.plandeviaje.com.ve/metodo-de-pago/${linksModalUser.id}/divisas`)}
-                  style={{ background: 'rgba(255, 255, 255, 0.1)', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#F8FAFC', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: 'rgba(255, 255, 255, 0.1)', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#F8FAFC', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Copiar Enlace"
                 >
-                  📋 Link
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>Link</span>
                 </button>
                 <button
                   type="button"
@@ -880,10 +895,14 @@ export default function UserAgenciaList({ user: currentUser }) {
                     setExportModalCategory('divisas');
                     setExportModalUser(linksModalUser);
                   }}
-                  style={{ background: 'rgba(232, 114, 23, 0.2)', border: '1px solid #E87217', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FB923C', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: 'rgba(232, 114, 23, 0.2)', border: '1px solid #E87217', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FB923C', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Generar PDF"
                 >
-                  📄 PDF
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                  </svg>
+                  <span>PDF</span>
                 </button>
                 <button
                   type="button"
@@ -891,10 +910,15 @@ export default function UserAgenciaList({ user: currentUser }) {
                     setExportModalCategory('divisas');
                     setExportModalUser(linksModalUser);
                   }}
-                  style={{ background: '#2563EB', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: '#2563EB', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Descargar Imagen"
                 >
-                  🖼️ Imagen
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>Imagen</span>
                 </button>
               </div>
             </div>
@@ -902,7 +926,10 @@ export default function UserAgenciaList({ user: currentUser }) {
             {/* Fila Bolivares */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', background: 'rgba(15, 23, 42, 0.4)', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '380px' }}>
-                <span style={{ fontSize: '0.8125rem', color: '#94A3B8', fontWeight: 600 }}>🏦 Bolivares:</span>
+                <span style={{ fontSize: '0.8125rem', color: '#94A3B8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <img src={imgBanco} alt="" style={{ width: '15px', height: '15px', objectFit: 'contain' }} />
+                  <span>Bolivares:</span>
+                </span>
                 <span style={{ fontSize: '0.8125rem', color: '#60A5FA', wordBreak: 'break-all' }}>
                   https://cotizador.plandeviaje.com.ve/metodo-de-pago/{linksModalUser.id}/bolivares
                 </span>
@@ -911,10 +938,14 @@ export default function UserAgenciaList({ user: currentUser }) {
                 <button
                   type="button"
                   onClick={() => copySpecificLink(`https://cotizador.plandeviaje.com.ve/metodo-de-pago/${linksModalUser.id}/bolivares`)}
-                  style={{ background: 'rgba(255, 255, 255, 0.1)', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#F8FAFC', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: 'rgba(255, 255, 255, 0.1)', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#F8FAFC', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Copiar Enlace"
                 >
-                  📋 Link
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>Link</span>
                 </button>
                 <button
                   type="button"
@@ -922,10 +953,14 @@ export default function UserAgenciaList({ user: currentUser }) {
                     setExportModalCategory('bolivares');
                     setExportModalUser(linksModalUser);
                   }}
-                  style={{ background: 'rgba(232, 114, 23, 0.2)', border: '1px solid #E87217', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FB923C', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: 'rgba(232, 114, 23, 0.2)', border: '1px solid #E87217', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FB923C', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Generar PDF"
                 >
-                  📄 PDF
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                  </svg>
+                  <span>PDF</span>
                 </button>
                 <button
                   type="button"
@@ -933,10 +968,15 @@ export default function UserAgenciaList({ user: currentUser }) {
                     setExportModalCategory('bolivares');
                     setExportModalUser(linksModalUser);
                   }}
-                  style={{ background: '#2563EB', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: '#2563EB', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Descargar Imagen"
                 >
-                  🖼️ Imagen
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>Imagen</span>
                 </button>
               </div>
             </div>
@@ -944,7 +984,12 @@ export default function UserAgenciaList({ user: currentUser }) {
             {/* Fila Bolivares Provisional */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', background: 'rgba(15, 23, 42, 0.4)', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '380px' }}>
-                <span style={{ fontSize: '0.8125rem', color: '#94A3B8', fontWeight: 600 }}>⚡ Bolivares Provisional:</span>
+                <span style={{ fontSize: '0.8125rem', color: '#94A3B8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FACC15" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                  </svg>
+                  <span>Bolivares Provisional:</span>
+                </span>
                 <span style={{ fontSize: '0.8125rem', color: '#60A5FA', wordBreak: 'break-all' }}>
                   https://cotizador.plandeviaje.com.ve/metodo-de-pago/{linksModalUser.id}/bolivares/provisional
                 </span>
@@ -953,10 +998,14 @@ export default function UserAgenciaList({ user: currentUser }) {
                 <button
                   type="button"
                   onClick={() => copySpecificLink(`https://cotizador.plandeviaje.com.ve/metodo-de-pago/${linksModalUser.id}/bolivares/provisional`)}
-                  style={{ background: 'rgba(255, 255, 255, 0.1)', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#F8FAFC', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: 'rgba(255, 255, 255, 0.1)', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#F8FAFC', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Copiar Enlace"
                 >
-                  📋 Link
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>Link</span>
                 </button>
                 <button
                   type="button"
@@ -964,10 +1013,14 @@ export default function UserAgenciaList({ user: currentUser }) {
                     setExportModalCategory('provisional');
                     setExportModalUser(linksModalUser);
                   }}
-                  style={{ background: 'rgba(232, 114, 23, 0.2)', border: '1px solid #E87217', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FB923C', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: 'rgba(232, 114, 23, 0.2)', border: '1px solid #E87217', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FB923C', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Generar PDF"
                 >
-                  📄 PDF
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                  </svg>
+                  <span>PDF</span>
                 </button>
                 <button
                   type="button"
@@ -975,10 +1028,15 @@ export default function UserAgenciaList({ user: currentUser }) {
                     setExportModalCategory('provisional');
                     setExportModalUser(linksModalUser);
                   }}
-                  style={{ background: '#2563EB', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: '#2563EB', border: 'none', borderRadius: '6px', padding: '6px 9px', cursor: 'pointer', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                   title="Descargar Imagen"
                 >
-                  🖼️ Imagen
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>Imagen</span>
                 </button>
               </div>
             </div>

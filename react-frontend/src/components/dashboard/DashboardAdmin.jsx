@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import './styles/dashboard.css';
-import DateFilterPill from './components/DateFilterPill';
+import DateFilterPill, { getLastSixWeeks } from './components/DateFilterPill';
 import UserProfileCard from './components/UserProfileCard';
 import SpeedAnualCard from './components/SpeedAnualCard';
 import TopVentasBarList from './components/TopVentasBarList';
@@ -10,12 +10,14 @@ import TrimestralChart from './components/TrimestralChart';
 import ActivityFeedCard from './components/ActivityFeedCard';
 
 export default function DashboardAdmin({ user, onNavigate, onUserChange }) {
+  const defaultWeek = getLastSixWeeks()[0];
+
   const [topVentasData, setTopVentasData] = useState({
-    rangoFecha: "13 • Nov | 20 • Nov",
-    startLabel: "13 • Nov",
-    endLabel: "20 • Nov",
-    startDate: "2026-11-13",
-    endDate: "2026-11-20",
+    rangoFecha: defaultWeek.label,
+    startLabel: defaultWeek.start,
+    endLabel: defaultWeek.end,
+    startDate: defaultWeek.startDate,
+    endDate: defaultWeek.endDate,
     topVentas: [],
     clientes: { frecuentes: 52, nuevos: 30 },
     ventasKpi: { confirmadas: 52, anuladas: 30 },
