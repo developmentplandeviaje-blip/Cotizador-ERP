@@ -30,7 +30,7 @@ import {
 import HotelAsociadoSelect from './HotelAsociadoSelect';
 import DocumentScannerButton from './DocumentScannerButton';
 import { showToast } from '../../utils/toast';
-import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol } from '../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates } from '../../utils/quotePricing';
 import BatchDocumentScannerButton from './BatchDocumentScannerButton';
 import ConfirmationModal from '../common/ConfirmationModal';
 
@@ -186,13 +186,23 @@ export default function CotizacionTabContent({
     setItems(prev => prev.map(item => {
       if (item.tipo !== 'hotel') return item;
 
+      const hotel = (catalogos.hoteles || []).find(h => String(h.id) === String(item.data?.id_hotel));
+      const habitacion = (hotel?.habitaciones || []).find(hab => String(hab.id) === String(item.data?.id_habitacion));
+      const tarifa = findTarifaForDates(habitacion?.tarifas, updatedFechas.checkin, updatedFechas.checkout);
+
       const itemData = {
         ...item.data,
         fecha_checkin: updatedFechas.checkin,
         fecha_checkout: updatedFechas.checkout,
         noches,
+        precio_noche_adulto: tarifa && Number(tarifa.precio_noche_adulto) > 0 ? tarifa.precio_noche_adulto : item.data?.precio_noche_adulto,
+        precio_noche_adolescente: tarifa && Number(tarifa.precio_noche_adolescente) > 0 ? tarifa.precio_noche_adolescente : item.data?.precio_noche_adolescente,
+        precio_noche_nino: tarifa && Number(tarifa.precio_noche_nino) > 0 ? tarifa.precio_noche_nino : item.data?.precio_noche_nino,
+        costo_noche_adulto: tarifa && Number(tarifa.costo_noche_adulto) > 0 ? tarifa.costo_noche_adulto : item.data?.costo_noche_adulto,
+        costo_noche_adolescente: tarifa && Number(tarifa.costo_noche_adolescente) > 0 ? tarifa.costo_noche_adolescente : item.data?.costo_noche_adolescente,
+        costo_noche_nino: tarifa && Number(tarifa.costo_noche_nino) > 0 ? tarifa.costo_noche_nino : item.data?.costo_noche_nino,
+        moneda: tarifa?.moneda || item.data?.moneda || 'USD',
       };
-      const hotel = (catalogos.hoteles || []).find(h => String(h.id) === String(itemData.id_hotel));
       const data = normalizeHotelAdolescentPassengers(itemData, hotel, catalogos.is_freelancer);
       const adultos = Number(data.adultos || 0);
       const adolescentes = Number(data.adolescente || 0);
@@ -207,6 +217,7 @@ export default function CotizacionTabContent({
         ...item,
         data,
         precio,
+        moneda: data.moneda || item.moneda || 'USD',
         detalle: `${noches} noches • ${dias} días • ${adultos} adultos, ${adolescentes} adolescentes, ${ninos} niños`,
       };
     }));
@@ -1152,22 +1163,24 @@ export default function CotizacionTabContent({
     }
   }, [isAdolescentePermitido, pax.adolescentes]);
 
-  // When room changes, preload rates if available
+  // When room changes or travel dates change, preload rates matching travel dates
   useEffect(() => {
     if (selectedHabitacion?.tarifas?.length > 0) {
-      const t = selectedHabitacion.tarifas[0];
-      setHotelForm(prev => ({
-        ...prev,
-        moneda: t.moneda || 'USD',
-        precio_noche_adulto: Number(t.precio_noche_adulto) > 0 ? t.precio_noche_adulto : '',
-        precio_noche_adolescente: Number(t.precio_noche_adolescente) > 0 ? t.precio_noche_adolescente : '',
-        precio_noche_nino: Number(t.precio_noche_nino) > 0 ? t.precio_noche_nino : '',
-        costo_noche_adulto: Number(t.costo_noche_adulto) > 0 ? t.costo_noche_adulto : '',
-        costo_noche_adolescente: Number(t.costo_noche_adolescente) > 0 ? t.costo_noche_adolescente : '',
-        costo_noche_nino: Number(t.costo_noche_nino) > 0 ? t.costo_noche_nino : '',
-      }));
+      const t = findTarifaForDates(selectedHabitacion.tarifas, fechasViaje.checkin, fechasViaje.checkout);
+      if (t) {
+        setHotelForm(prev => ({
+          ...prev,
+          moneda: t.moneda || 'USD',
+          precio_noche_adulto: Number(t.precio_noche_adulto) > 0 ? t.precio_noche_adulto : '',
+          precio_noche_adolescente: Number(t.precio_noche_adolescente) > 0 ? t.precio_noche_adolescente : '',
+          precio_noche_nino: Number(t.precio_noche_nino) > 0 ? t.precio_noche_nino : '',
+          costo_noche_adulto: Number(t.costo_noche_adulto) > 0 ? t.costo_noche_adulto : '',
+          costo_noche_adolescente: Number(t.costo_noche_adolescente) > 0 ? t.costo_noche_adolescente : '',
+          costo_noche_nino: Number(t.costo_noche_nino) > 0 ? t.costo_noche_nino : '',
+        }));
+      }
     }
-  }, [selectedHabitacion]);
+  }, [selectedHabitacion, fechasViaje.checkin, fechasViaje.checkout]);
 
   // Limpiar tarifas de categorías cuando la cantidad de pasajeros vuelve a 0
   useEffect(() => {
@@ -1310,20 +1323,46 @@ export default function CotizacionTabContent({
       }
       const hotelObj = selectedHotel || {};
       const habObj = selectedHabitacion || {};
+      const matchingTarifa = findTarifaForDates(habObj?.tarifas, fechasViaje.checkin, fechasViaje.checkout);
+
+      const precioAdulto = hotelForm.precio_noche_adulto !== '' && hotelForm.precio_noche_adulto !== undefined
+        ? Number(hotelForm.precio_noche_adulto)
+        : Number(matchingTarifa?.precio_noche_adulto || 0);
+
+      const precioAdol = hotelForm.precio_noche_adolescente !== '' && hotelForm.precio_noche_adolescente !== undefined
+        ? Number(hotelForm.precio_noche_adolescente)
+        : Number(matchingTarifa?.precio_noche_adolescente || 0);
+
+      const precioNino = hotelForm.precio_noche_nino !== '' && hotelForm.precio_noche_nino !== undefined
+        ? Number(hotelForm.precio_noche_nino)
+        : Number(matchingTarifa?.precio_noche_nino || 0);
+
+      const costoAdulto = hotelForm.costo_noche_adulto !== '' && hotelForm.costo_noche_adulto !== undefined
+        ? Number(hotelForm.costo_noche_adulto)
+        : Number(matchingTarifa?.costo_noche_adulto || 0);
+
+      const costoAdol = hotelForm.costo_noche_adolescente !== '' && hotelForm.costo_noche_adolescente !== undefined
+        ? Number(hotelForm.costo_noche_adolescente)
+        : Number(matchingTarifa?.costo_noche_adolescente || 0);
+
+      const costoNino = hotelForm.costo_noche_nino !== '' && hotelForm.costo_noche_nino !== undefined
+        ? Number(hotelForm.costo_noche_nino)
+        : Number(matchingTarifa?.costo_noche_nino || 0);
+
       const hotelPricing = normalizeHotelAdolescentPassengers({
         adultos: pax.adultos,
         adolescente: pax.adolescentes,
-        precio_noche_adulto: hotelForm.precio_noche_adulto,
-        precio_noche_adolescente: hotelForm.precio_noche_adolescente,
-        costo_noche_adulto: hotelForm.costo_noche_adulto,
-        costo_noche_adolescente: hotelForm.costo_noche_adolescente,
+        precio_noche_adulto: precioAdulto,
+        precio_noche_adolescente: precioAdol,
+        costo_noche_adulto: costoAdulto,
+        costo_noche_adolescente: costoAdol,
       }, hotelObj, catalogos.is_freelancer);
-      const subtotalAdultos = hotelPricing.adultos * hotelForm.precio_noche_adulto * nochesEstadia;
-      const subtotalAdol = hotelPricing.adolescente * hotelForm.precio_noche_adolescente * nochesEstadia;
-      const subtotalNinos = pax.ninos * hotelForm.precio_noche_nino * nochesEstadia;
+      const subtotalAdultos = hotelPricing.adultos * precioAdulto * nochesEstadia;
+      const subtotalAdol = hotelPricing.adolescente * precioAdol * nochesEstadia;
+      const subtotalNinos = pax.ninos * precioNino * nochesEstadia;
       const totalItem = subtotalAdultos + subtotalAdol + subtotalNinos;
 
-      const tarifaMoneda = hotelForm.moneda || selectedHabitacion?.tarifas?.[0]?.moneda || 'USD';
+      const tarifaMoneda = hotelForm.moneda || matchingTarifa?.moneda || 'USD';
       return {
         uid,
         tipo: 'hotel',
@@ -1340,12 +1379,12 @@ export default function CotizacionTabContent({
           adolescente: hotelPricing.adolescente,
           ninos: pax.ninos,
           infantes: pax.infantes,
-          precio_noche_adulto: hotelForm.precio_noche_adulto,
-          precio_noche_adolescente: hotelForm.precio_noche_adolescente,
-          precio_noche_nino: hotelForm.precio_noche_nino,
-          costo_noche_adulto: hotelForm.costo_noche_adulto,
-          costo_noche_adolescente: hotelForm.costo_noche_adolescente,
-          costo_noche_nino: hotelForm.costo_noche_nino,
+          precio_noche_adulto: precioAdulto,
+          precio_noche_adolescente: precioAdol,
+          precio_noche_nino: precioNino,
+          costo_noche_adulto: costoAdulto,
+          costo_noche_adolescente: costoAdol,
+          costo_noche_nino: costoNino,
           fecha_checkin: fechasViaje.checkin,
           fecha_checkout: fechasViaje.checkout,
         },

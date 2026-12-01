@@ -4,7 +4,7 @@ import CustomSelect from '../../common/CustomSelect';
 import CustomDatePicker from '../../common/CustomDatePicker';
 import CustomNumberInput from '../../common/CustomNumberInput';
 import { formatFlightItinerary, sanitizePrecioCostoValue } from '../../../utils/validation';
-import { normalizeHotelAdolescentPassengers } from '../../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, findTarifaForDates } from '../../../utils/quotePricing';
 import { showToast } from '../../../utils/toast';
 import HotelAsociadoSelect from '../HotelAsociadoSelect';
 
@@ -118,21 +118,23 @@ function EditarProductoModalContent({
   const handleHabitacionChange = (habId) => {
     const hab = (selectedHotel?.habitaciones || []).find(h => String(h.id) === String(habId));
     if (hab?.tarifas?.length > 0) {
-      const t = hab.tarifas[0];
-      setFormData(prev => ({
-        ...prev,
-        id_habitacion: habId,
-        moneda: t.moneda || prev.moneda || 'USD',
-        precio_noche_adulto: Number(t.precio_noche_adulto || 0),
-        precio_noche_adolescente: Number(t.precio_noche_adolescente || 0),
-        precio_noche_nino: Number(t.precio_noche_nino || 0),
-        costo_noche_adulto: Number(t.costo_noche_adulto || 0),
-        costo_noche_adolescente: Number(t.costo_noche_adolescente || 0),
-        costo_noche_nino: Number(t.costo_noche_nino || 0),
-      }));
-    } else {
-      setFormData(prev => ({ ...prev, id_habitacion: habId }));
+      const t = findTarifaForDates(hab.tarifas, fechasEfectivas.checkin, fechasEfectivas.checkout);
+      if (t) {
+        setFormData(prev => ({
+          ...prev,
+          id_habitacion: habId,
+          moneda: t.moneda || prev.moneda || 'USD',
+          precio_noche_adulto: Number(t.precio_noche_adulto || 0),
+          precio_noche_adolescente: Number(t.precio_noche_adolescente || 0),
+          precio_noche_nino: Number(t.precio_noche_nino || 0),
+          costo_noche_adulto: Number(t.costo_noche_adulto || 0),
+          costo_noche_adolescente: Number(t.costo_noche_adolescente || 0),
+          costo_noche_nino: Number(t.costo_noche_nino || 0),
+        }));
+        return;
+      }
     }
+    setFormData(prev => ({ ...prev, id_habitacion: habId }));
   };
 
   // Agencias y Vehículos para edición

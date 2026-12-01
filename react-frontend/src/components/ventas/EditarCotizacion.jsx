@@ -11,7 +11,7 @@ import { RegistrarPagoModal } from './modals';
 import { showToast } from '../../utils/toast';
 import { formatEmail, validateEmail, formatTelefono, formatCedula } from '../../utils/validation';
 import { PRODUCT_COLOR_MAP, PRODUCT_TABS } from '../cotizacion/cotizacionConstants';
-import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol } from '../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates } from '../../utils/quotePricing';
 import imgSearch from '../../assets/lupa.svg';
 import imgUsuario from '../../assets/Usuario.svg';
 import imgCalendario from '../../assets/calendario-01.svg';
@@ -856,7 +856,9 @@ export default function EditarCotizacion({
 
         // Buscar tarifas en el catálogo de hoteles por si faltan en el ítem (ej. cuando se agregan niños o adol que no existían)
         const hab = (hotel?.habitaciones || []).find(h => String(h.id) === String(itemData.id_habitacion));
-        const tarifa = hab?.tarifas?.[0];
+        const itemCheckin = itemData.fecha_checkin || checkin;
+        const itemCheckout = itemData.fecha_checkout || checkout;
+        const tarifa = findTarifaForDates(hab?.tarifas, itemCheckin, itemCheckout);
 
         let precioUnitAdulto = Number(normalizedData.precio_noche_adulto || 0);
         let precioUnitAdol = Number(normalizedData.precio_noche_adolescente || 0);
@@ -1216,13 +1218,23 @@ export default function EditarCotizacion({
       setItems((prev) =>
         prev.map((item) => {
           if (item.tipo !== 'hotel') return item;
+          const hotel = (catalogos.hoteles || []).find((h) => String(h.id) === String(item.data?.id_hotel));
+          const hab = (hotel?.habitaciones || []).find(h => String(h.id) === String(item.data?.id_habitacion));
+          const tarifa = findTarifaForDates(hab?.tarifas, newCheckin, newCheckout);
+
           const itemData = {
             ...item.data,
             fecha_checkin: newCheckin,
             fecha_checkout: newCheckout,
             noches,
+            precio_noche_adulto: tarifa && Number(tarifa.precio_noche_adulto) > 0 ? tarifa.precio_noche_adulto : item.data?.precio_noche_adulto,
+            precio_noche_adolescente: tarifa && Number(tarifa.precio_noche_adolescente) > 0 ? tarifa.precio_noche_adolescente : item.data?.precio_noche_adolescente,
+            precio_noche_nino: tarifa && Number(tarifa.precio_noche_nino) > 0 ? tarifa.precio_noche_nino : item.data?.precio_noche_nino,
+            costo_noche_adulto: tarifa && Number(tarifa.costo_noche_adulto) > 0 ? tarifa.costo_noche_adulto : item.data?.costo_noche_adulto,
+            costo_noche_adolescente: tarifa && Number(tarifa.costo_noche_adolescente) > 0 ? tarifa.costo_noche_adolescente : item.data?.costo_noche_adolescente,
+            costo_noche_nino: tarifa && Number(tarifa.costo_noche_nino) > 0 ? tarifa.costo_noche_nino : item.data?.costo_noche_nino,
+            moneda: tarifa?.moneda || item.data?.moneda || 'USD',
           };
-          const hotel = (catalogos.hoteles || []).find((h) => String(h.id) === String(itemData.id_hotel));
           const normalizedData = normalizeHotelAdolescentPassengers(itemData, hotel, catalogos.is_freelancer);
           const adultos = Number(normalizedData.adultos || 0);
           const adolescentes = Number(normalizedData.adolescente || 0);
