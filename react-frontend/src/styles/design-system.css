@@ -1468,6 +1468,25 @@ input[type="radio"] {
   color: #FFFFFF;
   background: rgba(255, 255, 255, 0.15);
 }
+
+.erp-calendar-apply-btn {
+  background: linear-gradient(135deg, #2563EB, #3B82F6);
+  border: 1px solid #60A5FA;
+  color: #FFFFFF;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+}
+
+.erp-calendar-apply-btn:hover {
+  background: linear-gradient(135deg, #1D4ED8, #2563EB);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.5);
+  transform: translateY(-1px);
+}
 /* Botón refrescante: Pagar todo el saldo */
 .btn-pagar-todo {
   display: inline-flex;

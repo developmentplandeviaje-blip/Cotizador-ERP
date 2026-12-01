@@ -190,6 +190,12 @@ const createBlankItem = (tipo, context = {}) => {
   const today = new Date().toISOString().split('T')[0];
   const checkin = context.checkin || today;
   const checkout = context.checkout || new Date(Date.now() + 4 * 86400000).toISOString().split('T')[0];
+  const checkinMs = Date.parse(`${checkin}T00:00:00Z`);
+  const checkoutMs = Date.parse(`${checkout}T00:00:00Z`);
+  const calcNoches = Number.isFinite(checkinMs) && Number.isFinite(checkoutMs)
+    ? Math.max(1, Math.round((checkoutMs - checkinMs) / 86400000))
+    : 1;
+  const calcDias = calcNoches + 1;
   const adultos = Math.max(1, context.adultos || 1);
   const ninos = context.ninos || 0;
   const infantes = context.infantes || 0;
@@ -201,7 +207,7 @@ const createBlankItem = (tipo, context = {}) => {
         uid,
         tipo: 'hotel',
         titulo: 'Nuevo Hotel',
-        detalle: '1 noche • Hab: Estándar',
+        detalle: `${calcNoches} noches • ${calcDias} días • Hab: Estándar`,
         precio: 0,
         data: {
           id_hotel: '',
@@ -209,7 +215,7 @@ const createBlankItem = (tipo, context = {}) => {
           id_ubicacion: '',
           tipo: 'Habitacion',
           tipo_habitacion: 'Estándar',
-          noches: 1,
+          noches: calcNoches,
           adultos,
           adolescente,
           ninos,
@@ -234,7 +240,7 @@ const createBlankItem = (tipo, context = {}) => {
         data: {
           id_aerolinea: '',
           itinerario: '',
-          fecha_vuelo: checkin,
+          fecha_vuelo: '',
           fecha_retorno: '',
           adultos: adultos + adolescente,
           ninos,
@@ -252,11 +258,11 @@ const createBlankItem = (tipo, context = {}) => {
         uid,
         tipo: 'traslado',
         titulo: 'Nuevo Traslado',
-        detalle: `Fecha: ${checkin}`,
+        detalle: 'Traslado terrestre',
         precio: 0,
         data: {
           id_traslado: '',
-          fecha_traslado: checkin,
+          fecha_traslado: '',
           fecha_retorno: '',
           precio: 0,
           costo: 0,
@@ -269,11 +275,11 @@ const createBlankItem = (tipo, context = {}) => {
         uid,
         tipo: 'excursion',
         titulo: 'Nueva Excursión',
-        detalle: `Fecha: ${checkin}`,
+        detalle: 'Excursión turística',
         precio: 0,
         data: {
           id_excursion: '',
-          fecha: checkin,
+          fecha: '',
           adultos: adultos + adolescente,
           ninos,
           infantes,
@@ -288,11 +294,11 @@ const createBlankItem = (tipo, context = {}) => {
         uid,
         tipo: 'paquete',
         titulo: 'Nuevo Paquete',
-        detalle: `Fecha: ${checkin}`,
+        detalle: 'Paquete turístico',
         precio: 0,
         data: {
           id_paquete: '',
-          fecha: checkin,
+          fecha: '',
           adultos: adultos + adolescente,
           ninos,
           infantes,
@@ -311,8 +317,8 @@ const createBlankItem = (tipo, context = {}) => {
         precio: 0,
         data: {
           id_vehiculo: '',
-          desde: checkin,
-          hasta: checkout,
+          desde: '',
+          hasta: '',
           dias: 1,
           precio_unitario: 0,
           costo: 0,
@@ -392,6 +398,14 @@ export default function EditarCotizacion({
   const [observacion, setObservacion] = useState('');
   const [checkin, setCheckin] = useState('');
   const [checkout, setCheckout] = useState('');
+  const nochesEstadia = useMemo(() => {
+    if (!checkin || !checkout) return 0;
+    const cIn = Date.parse(`${checkin}T00:00:00Z`);
+    const cOut = Date.parse(`${checkout}T00:00:00Z`);
+    if (!Number.isFinite(cIn) || !Number.isFinite(cOut)) return 0;
+    return Math.max(0, Math.round((cOut - cIn) / 86400000));
+  }, [checkin, checkout]);
+  const diasEstadia = nochesEstadia > 0 ? nochesEstadia + 1 : 0;
   const [descuentoAdicional, setDescuentoAdicional] = useState('0');
   const [tipoDescuento, setTipoDescuento] = useState('Porcentaje');
 
@@ -487,8 +501,10 @@ export default function EditarCotizacion({
       setTotales(data.totales || null);
 
       setObservacion(v.observacion || '');
-      setCheckin(v.checkin ? v.checkin.split('T')[0] : '');
-      setCheckout(v.checkout ? v.checkout.split('T')[0] : '');
+      const rawCheckin = v.checkin || v.hoteles?.[0]?.fecha_checkin || '';
+      const rawCheckout = v.checkout || v.hoteles?.[0]?.fecha_checkout || '';
+      setCheckin(rawCheckin ? String(rawCheckin).split('T')[0].split(' ')[0] : '');
+      setCheckout(rawCheckout ? String(rawCheckout).split('T')[0].split(' ')[0] : '');
 
       if (v.descuento_porcentaje && Number(v.descuento_porcentaje) > 0) {
         setTipoDescuento('Porcentaje');
@@ -1170,19 +1186,31 @@ export default function EditarCotizacion({
       setShowUnlockModal(false);
       setAdminCode('');
 
-      // 2. Al desbloquear para edición, se actualiza el costo y precio de los productos
-      // de acuerdo a los tipos y cantidad de pasajeros actuales registrados
+      // 2. Al desbloquear para edición, actualizar solo los productos cuyo total de pasajeros
+      // difiera del conteo actual (evitando sobreescribir clasificaciones por edad específicas de cada proveedor)
       const currentCounts = computePaxCounts(pasajeros);
+      const currentTotalPax =
+        Number(currentCounts.adultos || 0) +
+        Number(currentCounts.adolescentes || 0) +
+        Number(currentCounts.ninos || 0) +
+        Number(currentCounts.infantes || 0);
       setItems((prevItems) =>
         prevItems.map((it) => {
           if (['hotel', 'vuelo', 'ferry', 'excursion', 'paquete', 'traslado', 'vehiculo'].includes(it.tipo)) {
-            return recalculateItemWithPax(it, currentCounts, true);
+            const itemTotalPax =
+              Number(it.data?.adultos || 0) +
+              Number(it.data?.adolescente || it.data?.adolescentes || 0) +
+              Number(it.data?.ninos || 0) +
+              Number(it.data?.infantes || 0);
+            if (itemTotalPax !== currentTotalPax) {
+              return recalculateItemWithPax(it, currentCounts, true);
+            }
           }
           return it;
         })
       );
 
-      showToast('¡Edición de servicios desbloqueada con éxito! Se han actualizado los costos de los productos según los pasajeros.', 'success');
+      showToast('¡Edición de servicios desbloqueada con éxito!', 'success');
     } catch (err) {
       console.error('Error al desbloquear edición:', err);
       const msg = err.response?.data?.message || err.response?.data?.error || 'Código de autorización o credencial inválida.';
@@ -1194,14 +1222,17 @@ export default function EditarCotizacion({
 
   // Cambio de fechas del viaje (sincroniza noches y precios de hoteles)
   const handleTravelDateChange = (field, value) => {
+    const rawValue = value && typeof value === 'object' && 'target' in value ? value.target.value : value;
+    const cleanValue = typeof rawValue === 'string' ? rawValue.split('T')[0].split(' ')[0].trim() : '';
+
     let newCheckin = checkin;
     let newCheckout = checkout;
     if (field === 'checkin') {
-      newCheckin = value;
-      setCheckin(value);
+      newCheckin = cleanValue;
+      setCheckin(cleanValue);
     } else {
-      newCheckout = value;
-      setCheckout(value);
+      newCheckout = cleanValue;
+      setCheckout(cleanValue);
     }
 
     const checkinTime = Date.parse(`${newCheckin}T00:00:00Z`);
@@ -1256,6 +1287,7 @@ export default function EditarCotizacion({
             data: normalizedData,
             precio,
             costo,
+            moneda: normalizedData.moneda || item.moneda || 'USD',
             detalle: `${noches} noches • ${dias} días • ${adultos} adultos${adolescentes ? `, ${adolescentes} adol` : ''}, ${ninos} niños`,
           };
         })
@@ -1263,10 +1295,43 @@ export default function EditarCotizacion({
     }
   };
 
+  // Preservar clasificaciones de edad personalizadas por servicio al agregar/quitar pasajeros
+  const buildAdjustedItemPax = (item, prevCounts, nextCounts, deltaCat, deltaSign) => {
+    const itemAd = Number(item.data?.adultos || 1);
+    const itemAdol = Number(item.data?.adolescente || item.data?.adolescentes || 0);
+    const itemNi = Number(item.data?.ninos || 0);
+    const itemInf = Number(item.data?.infantes || 0);
+
+    const prevAdForItem = item.tipo === 'hotel' ? prevCounts.adultos : prevCounts.adultos + prevCounts.adolescentes;
+    const prevAdolForItem = item.tipo === 'hotel' ? prevCounts.adolescentes : 0;
+
+    const matchesGlobal =
+      itemAd === prevAdForItem &&
+      itemAdol === prevAdolForItem &&
+      itemNi === prevCounts.ninos &&
+      itemInf === prevCounts.infantes;
+
+    if (matchesGlobal) return nextCounts;
+
+    const adjusted = {
+      adultos: itemAd,
+      adolescentes: itemAdol,
+      ninos: itemNi,
+      infantes: itemInf,
+    };
+    if (deltaCat === 'nino') adjusted.ninos = Math.max(0, adjusted.ninos + deltaSign);
+    else if (deltaCat === 'infante') adjusted.infantes = Math.max(0, adjusted.infantes + deltaSign);
+    else if (deltaCat === 'adolescente' && item.tipo === 'hotel') adjusted.adolescentes = Math.max(0, adjusted.adolescentes + deltaSign);
+    else adjusted.adultos = Math.max(1, adjusted.adultos + deltaSign);
+
+    return adjusted;
+  };
+
   // Manejo de Pasajeros
   const handleAddPasajero = (categoria = 'adulto') => {
     const cfg = CATEGORIA_CONFIG[categoria] || CATEGORIA_CONFIG.adulto;
     setPasajeros((prevPasajeros) => {
+      const prevCounts = computePaxCounts(prevPasajeros);
       const newPax = {
         uid: `new_${Date.now()}_${prevPasajeros.length + 1}_${Math.random().toString(36).substr(2, 4)}`,
         nombres: '',
@@ -1285,7 +1350,8 @@ export default function EditarCotizacion({
       setItems((prevItems) =>
         prevItems.map((it) => {
           if (['hotel', 'vuelo', 'ferry', 'excursion', 'paquete', 'traslado', 'vehiculo'].includes(it.tipo)) {
-            return recalculateItemWithPax(it, nextCounts);
+            const targetPax = buildAdjustedItemPax(it, prevCounts, nextCounts, categoria, 1);
+            return recalculateItemWithPax(it, targetPax);
           }
           return it;
         })
@@ -1296,6 +1362,9 @@ export default function EditarCotizacion({
 
   const executeRemovePasajero = (uid) => {
     setPasajeros((prevPasajeros) => {
+      const prevCounts = computePaxCounts(prevPasajeros);
+      const removedPax = prevPasajeros.find((p) => p.uid === uid);
+      const removedCat = removedPax?.tipo_pax || getTipoPaxFromEdad(removedPax?.edad);
       const nextPasajeros = prevPasajeros.filter((p) => p.uid !== uid);
       const nextCounts = computePaxCounts(nextPasajeros);
 
@@ -1303,7 +1372,8 @@ export default function EditarCotizacion({
       setItems((prevItems) =>
         prevItems.map((it) => {
           if (['hotel', 'vuelo', 'ferry', 'excursion', 'paquete', 'traslado', 'vehiculo'].includes(it.tipo)) {
-            return recalculateItemWithPax(it, nextCounts);
+            const targetPax = buildAdjustedItemPax(it, prevCounts, nextCounts, removedCat, -1);
+            return recalculateItemWithPax(it, targetPax);
           }
           return it;
         })
@@ -1424,40 +1494,12 @@ export default function EditarCotizacion({
   };
 
   const handleSaveProductItem = (savedItem) => {
-    let nextItems;
-    if (isAddingProduct) {
-      nextItems = [...items, savedItem];
-    } else {
-      nextItems = items.map((it) => (it.uid === savedItem.uid ? savedItem : it));
-    }
-
-    // Si el producto define pax (ej. hotel, vuelo, ferry, excursión, paquete),
-    // sincronizar bidireccionalmente las casillas de pasajeros acompañantes
-    if (['hotel', 'vuelo', 'ferry', 'excursion', 'paquete'].includes(savedItem.tipo)) {
-      const itemAdultos = Number(savedItem.data?.adultos || 1);
-      const itemAdolescentes = Number(savedItem.data?.adolescente || savedItem.data?.adolescentes || 0);
-      const itemNinos = Number(savedItem.data?.ninos || 0);
-      const itemInfantes = Number(savedItem.data?.infantes || 0);
-
-      const targetCounts = {
-        adultos: itemAdultos,
-        adolescentes: itemAdolescentes,
-        ninos: itemNinos,
-        infantes: itemInfantes,
-      };
-
-      // Ajustar/eliminar/añadir las casillas de pasajeros según el nuevo conteo de pax del producto
-      setPasajeros((prev) => syncPasajerosWithPaxCounts(prev, targetCounts));
-
-      // Sincronizar el resto de productos con la misma cantidad de pasajeros
-      nextItems = nextItems.map((it) => {
-        if (it.uid === savedItem.uid) return savedItem;
-        if (['hotel', 'vuelo', 'ferry', 'excursion', 'paquete'].includes(it.tipo)) {
-          return recalculateItemWithPax(it, targetCounts);
-        }
-        return it;
-      });
-    }
+    // Cada servicio (hotel, vuelo, ferry, excursión, paquete) mantiene su propia
+    // distribución de edades/categorías de pasajeros según las políticas de su proveedor,
+    // sin sobreescribir los demás servicios ni alterar la lista de acompañantes.
+    const nextItems = isAddingProduct
+      ? [...items, savedItem]
+      : items.map((it) => (it.uid === savedItem.uid ? savedItem : it));
 
     setItems(nextItems);
 
@@ -1611,11 +1653,43 @@ export default function EditarCotizacion({
     }
   };
 
-  // Objeto formateado para el visor de Informe oficial
+  // Objeto formateado para el visor de Informe oficial y Vouchers (sincronizado con items editados en vivo)
   const cotizacionParaInforme = useMemo(() => {
     if (!venta) return null;
+
+    const mergeFromItems = (tipoKey, origList = []) => {
+      const matchingItems = items.filter((it) => (it.tipo || '').toLowerCase() === tipoKey);
+      return matchingItems.map((it) => {
+        const d = it.data || {};
+        const orig = origList.find((o) => (it.id && String(o.id) === String(it.id)) || (d.id && String(o.id) === String(d.id))) || {};
+        return {
+          ...orig,
+          ...d,
+          id: it.id ?? d.id ?? orig.id,
+          total: it.precio,
+        };
+      });
+    };
+
+    const syncedHoteles = mergeFromItems('hotel', venta.hoteles || []);
+    const syncedVuelos = mergeFromItems('vuelo', venta.vuelos || []);
+    const syncedTraslados = mergeFromItems('traslado', venta.traslados || []);
+    const syncedExcursiones = mergeFromItems('excursion', venta.excursiones || []);
+    const syncedPaquetes = mergeFromItems('paquete', venta.paquetes || []);
+    const syncedVehiculos = mergeFromItems('vehiculo', venta.vehiculos || []);
+    const syncedFerries = mergeFromItems('ferry', venta.ferries || []);
+    const syncedOtros = mergeFromItems('otro', venta.otros || []);
+
     return {
       ...venta,
+      hoteles: syncedHoteles,
+      vuelos: syncedVuelos,
+      traslados: syncedTraslados,
+      excursiones: syncedExcursiones,
+      paquetes: syncedPaquetes,
+      vehiculos: syncedVehiculos,
+      ferries: syncedFerries,
+      otros: syncedOtros,
       numero_ficha: venta.numero_ficha,
       fecha: venta.fecha_creacion || venta.created_at || new Date().toISOString(),
       asesor: venta.vendedor?.name || venta.asesor || user?.name || user?.username || 'Asesor Comercial',
@@ -1695,6 +1769,11 @@ export default function EditarCotizacion({
       return;
     }
 
+    if (!isServicesLocked && checkin && checkout && nochesEstadia < 1) {
+      showToast('La fecha de Check-out debe ser posterior a la fecha de Check-in (mínimo 1 noche).', 'warning');
+      return;
+    }
+
     setSaving(true);
     try {
       const valDesc = parseFloat(descuentoAdicional) || 0;
@@ -1735,8 +1814,20 @@ export default function EditarCotizacion({
         'success'
       );
       if (res.data?.data) {
-        setVenta(res.data.data.venta);
-        setTotales(res.data.data.totales);
+        const updatedVenta = res.data.data.venta || {};
+        setVenta(updatedVenta);
+        setTotales(res.data.data.totales || null);
+        const savedCheckin = updatedVenta.checkin || updatedVenta.hoteles?.[0]?.fecha_checkin || '';
+        const savedCheckout = updatedVenta.checkout || updatedVenta.hoteles?.[0]?.fecha_checkout || '';
+        if (savedCheckin) {
+          setCheckin(String(savedCheckin).split('T')[0].split(' ')[0]);
+        }
+        if (savedCheckout) {
+          setCheckout(String(savedCheckout).split('T')[0].split(' ')[0]);
+        }
+        if (Array.isArray(res.data.data.totales?.items)) {
+          setItems(res.data.data.totales.items);
+        }
       } else {
         fetchVentaDetalle();
       }
@@ -2326,26 +2417,48 @@ export default function EditarCotizacion({
             gap: '14px',
           }}
         >
-          <h2 style={{ fontSize: '1.125rem', color: '#FFF', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <img src={imgCalendario} style={{ width: '24px', height: '24px' }} alt="" />
-            <span>Fechas del Viaje</span>
-          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <h2 style={{ fontSize: '1.125rem', color: '#FFF', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <img src={imgCalendario} style={{ width: '24px', height: '24px' }} alt="" />
+              <span>Fechas del Viaje</span>
+            </h2>
+            {checkin && checkout && (
+              <span
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  background: nochesEstadia > 0 ? 'rgba(59, 130, 246, 0.18)' : 'rgba(245, 158, 11, 0.18)',
+                  border: nochesEstadia > 0 ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(245, 158, 11, 0.45)',
+                  color: nochesEstadia > 0 ? '#93C5FD' : '#FCD34D',
+                }}
+              >
+                {nochesEstadia > 0
+                  ? `${nochesEstadia} ${nochesEstadia === 1 ? 'noche' : 'noches'} • ${diasEstadia} días`
+                  : 'Check-out debe ser posterior al Check-in'}
+              </span>
+            )}
+          </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div>
               <label className="erp-label">Fecha Check-in</label>
               <CustomDatePicker
                 value={checkin}
-                onChange={(val) => handleTravelDateChange('checkin', val)}
-                placeholder="YYYY-MM-DD"
+                onChange={(e) => handleTravelDateChange('checkin', e.target.value)}
+                disabled={isServicesLocked}
+                placeholder="DD/MM/AAAA"
               />
             </div>
             <div>
               <label className="erp-label">Fecha Check-out</label>
               <CustomDatePicker
                 value={checkout}
-                onChange={(val) => handleTravelDateChange('checkout', val)}
-                placeholder="YYYY-MM-DD"
+                onChange={(e) => handleTravelDateChange('checkout', e.target.value)}
+                min={checkin || undefined}
+                disabled={isServicesLocked}
+                placeholder="DD/MM/AAAA"
               />
             </div>
           </div>
@@ -3487,6 +3600,8 @@ export default function EditarCotizacion({
           catalogos={catalogos}
           allPassengers={allPassengers}
           registeredHotels={registeredHotels}
+          nochesEstadia={nochesEstadia}
+          fechasViaje={{ checkin, checkout }}
           onClose={() => {
             setItemToEdit(null);
             setIsAddingProduct(false);

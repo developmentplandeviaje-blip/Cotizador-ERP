@@ -39,13 +39,26 @@ export default function InformeCotizacionRapidaModal({
   // NORMALIZACIÓN DE DATOS GENERALES
   // =========================================================================
 
-  // Helper seguro para extraer texto de cualquier campo que pueda ser string, número u objeto
+  // Helper seguro para extraer texto de cualquier campo (siempre garantiza devolver string)
   const getSafeString = (val, fallback = '') => {
-    if (!val && val !== 0) return fallback;
-    if (typeof val === 'string') return val;
+    if (val === null || val === undefined) return fallback;
+    if (typeof val === 'string') return val.trim() ? val : fallback;
     if (typeof val === 'number') return String(val);
     if (typeof val === 'object') {
-      return val.nombre || val.nombre_publico || val.name || val.titulo || val.descripcion || fallback;
+      const candidates = [
+        val.nombre,
+        val.nombre_publico,
+        val.name,
+        val.habitacion,
+        val.ubicacion,
+        val.titulo,
+        val.descripcion,
+      ];
+      for (const c of candidates) {
+        if (typeof c === 'string' && c.trim()) return c;
+        if (typeof c === 'number') return String(c);
+      }
+      return fallback;
     }
     return fallback;
   };
@@ -83,22 +96,23 @@ export default function InformeCotizacionRapidaModal({
   
   const formatFechaDDMMYYYY = (dateStr) => {
     if (!dateStr || dateStr === 'N/A') return 'N/A';
+    const raw = String(dateStr).trim();
+    if (!raw || raw.startsWith('1970-01-01') || raw.startsWith('0000-00-00')) return 'N/A';
     try {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) {
-        const parts = String(dateStr).split(/[-/]/);
-        if (parts.length === 3) {
-          if (parts[0].length === 4) return `${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[0]}`;
-          return `${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[2]}`;
-        }
-        return String(dateStr);
+      const clean = raw.split(/[T ]/)[0];
+      const parts = clean.split(/[-/]/);
+      if (parts.length === 3) {
+        if (parts[0].length === 4) return `${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[0]}`;
+        return `${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[2]}`;
       }
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return raw;
       const day = String(d.getDate()).padStart(2, '0');
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const year = d.getFullYear();
       return `${day}-${month}-${year}`;
     } catch {
-      return String(dateStr);
+      return raw;
     }
   };
 
@@ -175,11 +189,12 @@ export default function InformeCotizacionRapidaModal({
     if (Array.isArray(cotizacion.hoteles)) {
       cotizacion.hoteles.forEach((h) => {
         const monto = (h.precio_noche_adulto * (h.adultos || 1) + (h.precio_noche_nino || 0) * (h.ninos || 0)) * (h.noches || 1);
+        const habStr = getSafeString(h.habitacion, getSafeString(h.tipo_habitacion, ''));
         items.push({
           uid: h.uid || `hotel_${h.id || Math.random()}`,
           tipo: 'hotel',
           titulo: h.hotel?.nombre || h.hotel || h.titulo || 'Hotel Seleccionado',
-          detalle: `Habitacion: ${h.tipo_habitacion || h.habitacion || 'Estándar'} , Noches: ${h.noches || 1}, ${h.tipo || 'Solo Alojamiento'}`,
+          detalle: `${habStr ? `Habitación: ${habStr}, ` : ''}Noches: ${h.noches || 1}, ${h.tipo || 'Solo Alojamiento'}`,
           precio: monto,
           hotelRaw: h,
         });
@@ -289,11 +304,13 @@ export default function InformeCotizacionRapidaModal({
         const total = Number(h.total || ((h.precio_noche_adulto * adl + (h.precio_noche_nino || 0) * chd) * (h.noches || 1)) || 0);
         
         const hotelNombre = getSafeString(h.hotel, getSafeString(h.nombre, 'Hotel Seleccionado'));
-        const habitacionNombre = getSafeString(h.tipo_habitacion, getSafeString(h.habitacion, 'Estándar'));
+        const habitacionNombre = getSafeString(h.habitacion, getSafeString(h.tipo_habitacion, ''));
 
         return {
           nombre: hotelNombre,
-          habitacionDetalle: `${habitacionNombre} / ${checkinH} / ${checkoutH}`,
+          habitacionDetalle: habitacionNombre
+            ? `${habitacionNombre} / ${checkinH} / ${checkoutH}`
+            : `${checkinH} / ${checkoutH}`,
           noches: h.noches || 1,
           paxStr: `${adl}/${chd < 10 ? '0' + chd : chd}${inf > 0 ? '/' + inf : ''}`,
           ninoGratis: Boolean(h.ninos_gratis > 0 || h.es_nino_gratis),
@@ -307,9 +324,20 @@ export default function InformeCotizacionRapidaModal({
     const hotelFromItems = items.filter((it) => (it.tipo || '').toLowerCase() === 'hotel');
     if (hotelFromItems.length > 0) {
       return hotelFromItems.map((h) => {
+        const rawTitulo = getSafeString(h.titulo, 'Hotel Seleccionado').replace(/^Hotel:\s*/i, '');
+        let habNombre = getSafeString(h.data?.habitacion, getSafeString(h.data?.tipo_habitacion, ''));
+        let nombreLimpio = rawTitulo;
+        const matchParen = rawTitulo.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+        if (matchParen) {
+          nombreLimpio = matchParen[1].trim();
+          if (!habNombre) habNombre = matchParen[2].trim();
+        }
+        const habTexto = habNombre || getSafeString(h.detalle, '');
         return {
-          nombre: getSafeString(h.titulo, 'Hotel Seleccionado').replace(/^Hotel:\s*/i, ''),
-          habitacionDetalle: `${getSafeString(h.detalle, 'Estándar')} / ${checkinStr.replace(/\//g, '-')} / ${checkoutStr.replace(/\//g, '-')}`,
+          nombre: nombreLimpio,
+          habitacionDetalle: habTexto
+            ? `${habTexto} / ${checkinStr.replace(/\//g, '-')} / ${checkoutStr.replace(/\//g, '-')}`
+            : `${checkinStr.replace(/\//g, '-')} / ${checkoutStr.replace(/\//g, '-')}`,
           noches: h.data?.noches || h.noches || 1,
           paxStr: `${paxAdultos}/${paxNinos < 10 ? '0' + paxNinos : paxNinos}`,
           ninoGratis: false,
@@ -330,7 +358,8 @@ export default function InformeCotizacionRapidaModal({
         const chd = v.ninos ?? paxNinos;
         const inf = v.infantes ?? paxInfantes;
         const aerolinea = getSafeString(v.aerolinea, 'Aerolínea').replace(/^Vuelo:\s*/i, '');
-        const itinerarioFecha = `${v.itinerario || 'Ruta aérea'}${v.fecha_vuelo ? ' / ' + formatFechaDDMMYYYY(v.fecha_vuelo) : ''}`;
+        const fechaVueloFmt = v.fecha_vuelo ? formatFechaDDMMYYYY(v.fecha_vuelo) : 'N/A';
+        const itinerarioFecha = `${v.itinerario || 'Ruta aérea'}${fechaVueloFmt && fechaVueloFmt !== 'N/A' ? ' / ' + fechaVueloFmt : ''}`;
         const total = Number(
           v.total ??
           v.precio ??

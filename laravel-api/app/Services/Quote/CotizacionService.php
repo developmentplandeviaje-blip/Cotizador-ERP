@@ -174,6 +174,23 @@ class CotizacionService
             ->first();
     }
 
+    protected function normalizarDatetimeParaDb(?string $raw, ?string $fallback = null): ?string
+    {
+        if (empty($raw) || !is_string($raw)) {
+            return $fallback;
+        }
+        $clean = str_replace('T', ' ', trim($raw));
+        $datePart = substr($clean, 0, 10);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $datePart)) {
+            return $fallback;
+        }
+        $timePart = strlen($clean) >= 16 ? substr($clean, 11, 5) : '00:00';
+        if (!preg_match('/^\d{2}:\d{2}$/', $timePart)) {
+            $timePart = '00:00';
+        }
+        return "{$datePart} {$timePart}:00";
+    }
+
     /**
      * Guarda una cotización formal atómicamente con todos sus productos asociados.
      */
@@ -299,8 +316,8 @@ class CotizacionService
                         'precio_adulto' => $v['precio_adulto'] ?? 0,
                         'precio_nino' => $v['precio_nino'] ?? 0,
                         'precio_infante' => $v['precio_infante'] ?? 0,
-                        'fecha_vuelo' => $v['fecha_vuelo'] ?? now()->toDateTimeString(),
-                        'fecha_retorno' => $v['fecha_retorno'] ?? null,
+                        'fecha_vuelo' => $this->normalizarDatetimeParaDb($v['fecha_vuelo'] ?? null, now()->format('Y-m-d') . ' 00:00:00'),
+                        'fecha_retorno' => $this->normalizarDatetimeParaDb($v['fecha_retorno'] ?? null, null),
                         'boleto_internacional' => $v['boleto_internacional'] ?? 0,
                         'comision_internacional' => $v['comision_internacional'] ?? 0,
                     ]);
@@ -360,8 +377,8 @@ class CotizacionService
                         'id_traslado' => $idTraslado,
                         'id_chofer' => $t['id_chofer'] ?? null,
                         'id_vuelo' => $t['id_vuelo'] ?? null,
-                        'fecha_traslado' => $t['fecha_traslado'] ?? now()->toDateTimeString(),
-                        'fecha_retorno' => $t['fecha_retorno'] ?? null,
+                        'fecha_traslado' => $this->normalizarDatetimeParaDb($t['fecha_traslado'] ?? null, now()->format('Y-m-d') . ' 00:00:00'),
+                        'fecha_retorno' => $this->normalizarDatetimeParaDb($t['fecha_retorno'] ?? null, null),
                         'adultos' => $t['adultos'] ?? 0,
                         'ninos' => $t['ninos'] ?? 0,
                         'infantes' => $t['infantes'] ?? 0,
@@ -403,8 +420,8 @@ class CotizacionService
                         'infantes' => $f['infantes'] ?? 0,
                         'vehiculos' => $f['vehiculos'] ?? 0,
                         'itinerario' => $f['itinerario'] ?? '',
-                        'fecha_salida' => $f['fecha_salida'] ?? null,
-                        'fecha_retorno' => $f['fecha_retorno'] ?? null,
+                        'fecha_salida' => $this->normalizarDatetimeParaDb($f['fecha_salida'] ?? null, null),
+                        'fecha_retorno' => $this->normalizarDatetimeParaDb($f['fecha_retorno'] ?? null, null),
                         'costo_adulto' => $f['costo_adulto'] ?? 0,
                         'costo_nino' => $f['costo_nino'] ?? 0,
                         'costo_infante' => $f['costo_infante'] ?? 0,
@@ -703,9 +720,107 @@ class CotizacionService
         // Mapear cotizaciones rápidas
         foreach ($rapidas as $r) {
             $data = is_array($r->data) ? $r->data : json_decode($r->data, true);
-            $clienteRaw = $data['cliente'] ?? 'Cliente Rápido';
-            $pax = $data['pax'] ?? ['adultos' => 1, 'ninos' => 0, 'adolescentes' => 0, 'infantes' => 0];
-            $totalPax = ($pax['adultos'] ?? 1) + ($pax['adolescentes'] ?? 0) + ($pax['ninos'] ?? 0) + ($pax['infantes'] ?? 0);
+            if (!is_array($data)) {
+                $data = [];
+            }
+
+            // 1. Extraer cliente
+            $nombreCliente = 'Cliente Rápido';
+            $clienteDoc = '';
+            $clienteTel = '';
+            $clienteCor = '';
+
+            if (!empty($data['cliente'])) {
+                if (is_string($data['cliente'])) {
+                    $nombreCliente = trim($data['cliente']) ?: 'Cliente Rápido';
+                } elseif (is_array($data['cliente'])) {
+                    $nombreCliente = trim(($data['cliente']['nombre_completo'] ?? '') ?: (($data['cliente']['nombres'] ?? '') . ' ' . ($data['cliente']['apellidos'] ?? ''))) ?: 'Cliente Rápido';
+                    $clienteDoc = $data['cliente']['documento'] ?? '';
+                    $clienteTel = $data['cliente']['telefono'] ?? '';
+                    $clienteCor = $data['cliente']['correo'] ?? '';
+                }
+            } elseif (!empty($data['venta']) && is_array($data['venta'])) {
+                $nv = trim(($data['venta']['nombre'] ?? '') . ' ' . ($data['venta']['apellido'] ?? ''));
+                if (!empty($nv) && strtolower($nv) !== 'no no' && strtolower($nv) !== 'no  no') {
+                    $nombreCliente = $nv;
+                }
+            }
+
+            // 2. Extraer pasajeros y totales
+            $totalUSD = 0;
+            $items = [];
+            $adl = 0;
+            $chd = 0;
+            $inf = 0;
+
+            if (isset($data['total_estimado']) && (float)$data['total_estimado'] > 0) {
+                $totalUSD = (float)$data['total_estimado'];
+            } elseif (!empty($data['venta']['total_descuento_venta']) || !empty($data['venta']['total'])) {
+                $totalUSD = (float)($data['venta']['total_descuento_venta'] ?? $data['venta']['total'] ?? 0);
+            }
+
+            if (!empty($data['pax']) && is_array($data['pax'])) {
+                $pax = $data['pax'];
+                $totalPax = ($pax['adultos'] ?? 1) + ($pax['adolescentes'] ?? 0) + ($pax['ninos'] ?? 0) + ($pax['infantes'] ?? 0);
+            } else {
+                // Extraer de las filas 'row*'
+                $calculatedTotal = 0;
+                foreach ($data as $k => $row) {
+                    if (str_starts_with((string)$k, 'row') && is_array($row)) {
+                        $adl = max($adl, (int)($row['adultos'] ?? 0));
+                        $chd = max($chd, (int)($row['ninos'] ?? 0));
+                        $inf = max($inf, (int)($row['infantes'] ?? 0));
+
+                        $rowTotal = (float)($row['total_descuento'] ?? $row['total'] ?? $row['precio_original'] ?? 0);
+                        $calculatedTotal += $rowTotal;
+
+                        $tipo = strtolower($row['tipo_producto'] ?? 'otro');
+                        $titulo = match ($tipo) {
+                            'hotel' => 'Hotel: ' . ($row['hotel'] ?? 'Hotel'),
+                            'vuelo' => 'Vuelo: ' . ($row['nombre'] ?? 'Aerolínea') . (!empty($row['itinerario']) ? ' (' . $row['itinerario'] . ')' : ''),
+                            'traslado' => 'Traslado: ' . ($row['traslado'] ?? 'Traslado'),
+                            'excursion' => 'Excursión: ' . ($row['excursion'] ?? $row['tipo_excursion'] ?? 'Excursión'),
+                            'paquete' => 'Paquete: ' . ($row['paquete'] ?? 'Paquete'),
+                            'vehiculo' => 'Vehículo: ' . ($row['vehiculo'] ?? 'Vehículo'),
+                            'ferry' => 'Ferry: ' . ($row['ferry'] ?? 'Ferry'),
+                            default => $row['tipo_producto'] ?? 'Servicio',
+                        };
+
+                        $items[] = [
+                            'tipo' => $tipo,
+                            'titulo' => $titulo,
+                            'detalle' => $row['habitacion'] ?? $row['itinerario'] ?? $row['tipo'] ?? '',
+                            'precio' => $rowTotal,
+                            'data' => $row,
+                        ];
+                    }
+                }
+
+                if ($totalUSD <= 0 && $calculatedTotal > 0) {
+                    $totalUSD = $calculatedTotal;
+                }
+
+                $pax = [
+                    'adultos' => max(1, $adl),
+                    'ninos' => $chd,
+                    'infantes' => $inf,
+                    'total' => max(1, $adl) + $chd + $inf,
+                ];
+                $totalPax = $pax['total'];
+            }
+
+            if (!empty($data['items']) && is_array($data['items']) && count($items) === 0) {
+                $items = $data['items'];
+            }
+
+            // Fechas
+            $fechas = $data['fechas'] ?? [];
+            if (empty($fechas) && !empty($data['venta']['checkin'])) {
+                $fechas = [
+                    'checkin' => $data['venta']['checkin'],
+                    'checkout' => $data['venta']['checkout'] ?? null,
+                ];
+            }
 
             $lista[] = [
                 'id' => $r->id,
@@ -716,18 +831,19 @@ class CotizacionService
                 'fecha' => $r->fecha,
                 'asesor' => $this->nombreAsesor($r->asesor),
                 'cliente' => [
-                    'nombre_completo' => is_string($clienteRaw) ? $clienteRaw : ($clienteRaw['nombres'] ?? 'Cliente Rápido'),
-                    'documento' => is_array($clienteRaw) ? ($clienteRaw['documento'] ?? '') : '',
-                    'telefono' => is_array($clienteRaw) ? ($clienteRaw['telefono'] ?? '') : '',
-                    'correo' => is_array($clienteRaw) ? ($clienteRaw['correo'] ?? '') : '',
+                    'nombre_completo' => $nombreCliente,
+                    'documento' => $clienteDoc,
+                    'telefono' => $clienteTel,
+                    'correo' => $clienteCor,
                 ],
-                'pax' => array_merge($pax, ['total' => $totalPax]),
-                'fechas' => $data['fechas'] ?? [],
-                'items' => $data['items'] ?? [],
-                'total_usd' => (float)($data['total_estimado'] ?? 0),
-                'descuento_monto' => 0,
+                'pax' => $pax,
+                'fechas' => $fechas,
+                'items' => $items,
+                'total_usd' => (float)$totalUSD,
+                'descuento_monto' => (float)($data['venta']['descuento'] ?? 0),
                 'observacion' => $data['observacion'] ?? null,
                 'tipo_pago' => 'Total',
+                'data' => $data,
             ];
         }
 

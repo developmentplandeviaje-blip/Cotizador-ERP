@@ -702,7 +702,7 @@ function EditarProductoModalContent({
                 <label className="erp-label">Fecha y Hora de Traslado</label>
                 <CustomDatePicker
                   type="datetime-local"
-                  value={formData.fecha_traslado ? (formData.fecha_traslado.includes('T') ? formData.fecha_traslado : `${formData.fecha_traslado}T00:00`) : ''}
+                  value={formData.fecha_traslado || ''}
                   onChange={e => setFormData({ ...formData, fecha_traslado: e.target.value })}
                 />
               </div>
@@ -711,7 +711,7 @@ function EditarProductoModalContent({
                 <label className="erp-label">Fecha y Hora de retorno</label>
                 <CustomDatePicker
                   type="datetime-local"
-                  value={formData.fecha_retorno ? (formData.fecha_retorno.includes('T') ? formData.fecha_retorno : `${formData.fecha_retorno}T00:00`) : ''}
+                  value={formData.fecha_retorno || ''}
                   min={formData.fecha_traslado || undefined}
                   onChange={e => setFormData({ ...formData, fecha_retorno: e.target.value })}
                 />

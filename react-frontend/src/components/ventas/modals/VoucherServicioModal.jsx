@@ -19,21 +19,42 @@ export default function VoucherServicioModal({
   const [printMode, setPrintMode] = useState('current'); // 'current' | 'all'
   const [copied, setCopied] = useState(false);
 
-  // Helper seguro para extraer texto
+  // Helper seguro para extraer texto (siempre garantiza devolver string)
   const getSafeString = (val, fallback = '') => {
-    if (!val && val !== 0) return fallback;
-    if (typeof val === 'string') return val;
+    if (val === null || val === undefined) return fallback;
+    if (typeof val === 'string') return val.trim() ? val : fallback;
     if (typeof val === 'number') return String(val);
     if (typeof val === 'object') {
-      return val.nombre || val.nombre_publico || val.name || val.titulo || val.descripcion || fallback;
+      const candidates = [
+        val.nombre,
+        val.nombre_publico,
+        val.name,
+        val.habitacion,
+        val.ubicacion,
+        val.titulo,
+        val.descripcion,
+      ];
+      for (const c of candidates) {
+        if (typeof c === 'string' && c.trim()) return c;
+        if (typeof c === 'number') return String(c);
+      }
+      return fallback;
     }
     return fallback;
   };
 
+  const isRealDateValue = (dateStr) => {
+    if (!dateStr) return false;
+    const s = String(dateStr).trim();
+    if (!s || s === 'N/A' || s.toLowerCase() === 'por definir') return false;
+    if (s.startsWith('1970-01-01') || s.startsWith('0000-00-00')) return false;
+    return true;
+  };
+
   const formatFechaDDMMYYYY = (dateStr) => {
-    if (!dateStr || dateStr === 'N/A') return 'N/A';
+    if (!isRealDateValue(dateStr)) return '';
     try {
-      const clean = String(dateStr).split('T')[0];
+      const clean = String(dateStr).trim().split(/[T ]/)[0];
       const parts = clean.split('-');
       if (parts.length === 3) {
         return `${parts[2]}/${parts[1]}/${parts[0]}`;
@@ -46,7 +67,7 @@ export default function VoucherServicioModal({
 
   const formatFechaConGuiones = (dateStr) => {
     const f = formatFechaDDMMYYYY(dateStr);
-    return f.replace(/\//g, '-');
+    return f ? f.replace(/\//g, '-') : 'N/A';
   };
 
   // Normalización general de la cotización / venta
@@ -100,13 +121,17 @@ export default function VoucherServicioModal({
     if (Array.isArray(cotizacion.hoteles) && cotizacion.hoteles.length > 0) {
       cotizacion.hoteles.forEach((h, idx) => {
         const hotelNombre = getSafeString(h.hotel, getSafeString(h.nombre, 'Hotel Seleccionado'));
-        const ubicacion = getSafeString(h.hotel?.ubicacion || h.ubicacion || h.ciudad || 'Margarita');
-        const habitacion = getSafeString(h.tipo_habitacion, getSafeString(h.habitacion, 'Estándar'));
+        const ubicacion = getSafeString(h.hotel?.ubicacion || h.ubicacion || h.ciudad, '');
+        const tituloHotel =
+          ubicacion && !hotelNombre.includes('/') && !hotelNombre.toLowerCase().includes(ubicacion.toLowerCase())
+            ? `${hotelNombre} / ${ubicacion}`
+            : hotelNombre;
+        const habitacion = getSafeString(h.habitacion, getSafeString(h.tipo_habitacion, getSafeString(h.nombre_habitacion, '')));
         const noches = Number(h.noches || 1);
         const dias = noches + 1;
         const regimen = getSafeString(h.tipo, getSafeString(h.regimen, 'Todo Incluido'));
-        const checkinH = h.fecha_checkin ? formatFechaDDMMYYYY(h.fecha_checkin) : formatFechaDDMMYYYY(checkinGlobal);
-        const checkoutH = h.fecha_checkout ? formatFechaDDMMYYYY(h.fecha_checkout) : formatFechaDDMMYYYY(checkoutGlobal);
+        const checkinH = (h.fecha_checkin ? formatFechaDDMMYYYY(h.fecha_checkin) : formatFechaDDMMYYYY(checkinGlobal)) || 'N/A';
+        const checkoutH = (h.fecha_checkout ? formatFechaDDMMYYYY(h.fecha_checkout) : formatFechaDDMMYYYY(checkoutGlobal)) || 'N/A';
         const adl = h.adultos ?? paxAdultos;
         const chd = h.ninos ?? paxNinos;
         const inf = h.infantes ?? paxInfantes;
@@ -117,8 +142,8 @@ export default function VoucherServicioModal({
           tipo: 'hotel',
           categoriaLabel: 'Alojamiento:',
           categoriaIcon: hotelesIcon,
-          tituloPrincipal: `${hotelNombre} / ${ubicacion}`,
-          lineaDetalle: `Habitación: ${habitacion}`,
+          tituloPrincipal: tituloHotel,
+          lineaDetalle: habitacion ? `Habitación: ${habitacion}` : '',
           lineaDuracion: `${dias} Días y ${noches} Noches - ${regimen}`,
           fechasLabel: 'Checkin - Checkout',
           fechasValor: `${checkinH} - ${checkoutH}`,
@@ -142,8 +167,10 @@ export default function VoucherServicioModal({
       cotizacion.vuelos.forEach((v, idx) => {
         const aerolinea = getSafeString(v.aerolinea, 'Aerolínea').replace(/^Vuelo:\s*/i, '');
         const itinerario = getSafeString(v.itinerario, 'Ruta aérea');
-        const fechaVuelo = v.fecha_vuelo ? formatFechaDDMMYYYY(v.fecha_vuelo) : 'N/A';
-        const fechaRetorno = v.fecha_retorno ? formatFechaDDMMYYYY(v.fecha_retorno) : null;
+        const fechaVuelo = v.fecha_vuelo ? formatFechaDDMMYYYY(v.fecha_vuelo) : '';
+        const fechaRetorno = v.fecha_retorno ? formatFechaDDMMYYYY(v.fecha_retorno) : '';
+        const tieneFecha = Boolean(fechaVuelo && fechaVuelo !== 'N/A');
+        const tieneRetorno = Boolean(fechaRetorno && fechaRetorno !== 'N/A');
         const adl = v.adultos ?? paxAdultos;
         const chd = v.ninos ?? paxNinos;
         const inf = v.infantes ?? paxInfantes;
@@ -156,9 +183,13 @@ export default function VoucherServicioModal({
           categoriaIcon: aerolineasIcon,
           tituloPrincipal: `${aerolinea}${v.localizador ? ' - PNR: ' + v.localizador : ''}`,
           lineaDetalle: `Itinerario: ${itinerario}`,
-          lineaDuracion: `Fecha Salida: ${fechaVuelo}${fechaRetorno ? ` • Retorno: ${fechaRetorno}` : ''}`,
+          lineaDuracion: tieneFecha
+            ? `Fecha Salida: ${fechaVuelo}${tieneRetorno ? ` • Retorno: ${fechaRetorno}` : ''}`
+            : '',
           fechasLabel: 'Fecha de Vuelo',
-          fechasValor: fechaRetorno ? `${fechaVuelo} - ${fechaRetorno}` : `${fechaVuelo}`,
+          fechasValor: tieneFecha
+            ? (tieneRetorno ? `${fechaVuelo} - ${fechaRetorno}` : fechaVuelo)
+            : '',
           localizador: localizador,
           adultos: adl,
           ninos: chd,
@@ -179,7 +210,9 @@ export default function VoucherServicioModal({
       cotizacion.traslados.forEach((t, idx) => {
         const rutaOrigen = t.traslado?.ruta_origen || t.ruta_origen || 'Origen';
         const rutaDestino = t.traslado?.ruta_destino || t.ruta_destino || 'Destino';
-        const fechaT = t.fecha_traslado ? formatFechaDDMMYYYY(t.fecha_traslado) : (t.fecha ? formatFechaDDMMYYYY(t.fecha) : 'A coordinar');
+        const rawFechaT = t.fecha_traslado || t.fecha;
+        const fechaT = rawFechaT ? formatFechaDDMMYYYY(rawFechaT) : '';
+        const tieneFecha = Boolean(fechaT && fechaT !== 'N/A');
         const adl = t.adultos ?? paxAdultos;
         const chd = t.ninos ?? paxNinos;
         const inf = t.infantes ?? paxInfantes;
@@ -191,10 +224,10 @@ export default function VoucherServicioModal({
           categoriaLabel: 'Traslado Terrestre:',
           categoriaIcon: trasladosIcon,
           tituloPrincipal: `${rutaOrigen} - ${rutaDestino}`,
-          lineaDetalle: `Servicio: ${t.tipo || 'Traslado Turístico'} ${t.observacion ? '• ' + t.observacion : ''}`,
-          lineaDuracion: `Fecha Programada: ${fechaT}`,
+          lineaDetalle: `Servicio: ${t.tipo || 'Traslado Turístico'}${t.observacion ? ' • ' + t.observacion : ''}`,
+          lineaDuracion: tieneFecha ? `Fecha Programada: ${fechaT}` : '',
           fechasLabel: 'Fecha del Servicio',
-          fechasValor: fechaT,
+          fechasValor: tieneFecha ? fechaT : '',
           localizador: localizador,
           adultos: adl,
           ninos: chd,
@@ -214,7 +247,8 @@ export default function VoucherServicioModal({
     if (Array.isArray(cotizacion.excursiones) && cotizacion.excursiones.length > 0) {
       cotizacion.excursiones.forEach((e, idx) => {
         const titulo = getSafeString(e.tipo_excursion, getSafeString(e.excursion, 'Excursión Turística')).replace(/^Excursión:\s*/i, '');
-        const fechaE = e.fecha ? formatFechaDDMMYYYY(e.fecha) : 'A coordinar';
+        const fechaE = e.fecha ? formatFechaDDMMYYYY(e.fecha) : '';
+        const tieneFecha = Boolean(fechaE && fechaE !== 'N/A');
         const adl = e.adultos ?? paxAdultos;
         const chd = e.ninos ?? paxNinos;
         const inf = e.infantes ?? paxInfantes;
@@ -227,9 +261,9 @@ export default function VoucherServicioModal({
           categoriaIcon: serviciosIcon,
           tituloPrincipal: titulo,
           lineaDetalle: `Actividad: ${e.detalle || 'Tour guiado con actividades recreativas'}`,
-          lineaDuracion: `Fecha de Realización: ${fechaE}`,
+          lineaDuracion: tieneFecha ? `Fecha de Realización: ${fechaE}` : '',
           fechasLabel: 'Fecha del Tour',
-          fechasValor: fechaE,
+          fechasValor: tieneFecha ? fechaE : '',
           localizador: localizador,
           adultos: adl,
           ninos: chd,
@@ -251,7 +285,8 @@ export default function VoucherServicioModal({
       ferrysList.forEach((f, idx) => {
         const ruta = getSafeString(f.ruta, 'Ruta Marítima');
         const detalle = `${f.clase || 'Turista'} • ${f.itinerario || 'Itinerario marítimo'}`;
-        const fechaF = f.fecha_salida ? formatFechaDDMMYYYY(f.fecha_salida) : 'N/A';
+        const fechaF = f.fecha_salida ? formatFechaDDMMYYYY(f.fecha_salida) : '';
+        const tieneFecha = Boolean(fechaF && fechaF !== 'N/A');
         const adl = f.adultos ?? paxAdultos;
         const chd = f.ninos ?? paxNinos;
         const inf = f.infantes ?? paxInfantes;
@@ -266,7 +301,7 @@ export default function VoucherServicioModal({
           lineaDetalle: detalle,
           lineaDuracion: f.vehiculos > 0 ? `Vehículos a bordo: ${f.vehiculos}` : 'Pasaje individual',
           fechasLabel: 'Fecha de Zarpe',
-          fechasValor: fechaF,
+          fechasValor: tieneFecha ? fechaF : '',
           localizador: localizador,
           adultos: adl,
           ninos: chd,
@@ -286,7 +321,8 @@ export default function VoucherServicioModal({
     if (Array.isArray(cotizacion.paquetes) && cotizacion.paquetes.length > 0) {
       cotizacion.paquetes.forEach((p, idx) => {
         const titulo = getSafeString(p.paquete, 'Paquete Turístico').replace(/^Paquete:\s*/i, '');
-        const fechaP = p.fecha ? formatFechaDDMMYYYY(p.fecha) : 'N/A';
+        const fechaP = p.fecha ? formatFechaDDMMYYYY(p.fecha) : '';
+        const tieneFecha = Boolean(fechaP && fechaP !== 'N/A');
         const adl = p.adultos ?? paxAdultos;
         const chd = p.ninos ?? paxNinos;
         const inf = p.infantes ?? paxInfantes;
@@ -299,9 +335,9 @@ export default function VoucherServicioModal({
           categoriaIcon: serviciosIcon,
           tituloPrincipal: titulo,
           lineaDetalle: `Detalle: ${p.detalle || 'Servicios combinados según especificaciones de la cotización'}`,
-          lineaDuracion: `Fecha: ${fechaP}`,
+          lineaDuracion: tieneFecha ? `Fecha: ${fechaP}` : '',
           fechasLabel: 'Vigencia del Paquete',
-          fechasValor: fechaP,
+          fechasValor: tieneFecha ? fechaP : '',
           localizador: localizador,
           adultos: adl,
           ninos: chd,
@@ -322,8 +358,11 @@ export default function VoucherServicioModal({
       cotizacion.vehiculos.forEach((veh, idx) => {
         const titulo = `${veh.tipo_vehiculo || 'Vehículo'} ${veh.modelo || ''}`.trim();
         const detalle = `${veh.tipo_transmision || 'Automático'} • ${veh.dias || 1} días de alquiler`;
-        const checkinV = formatFechaDDMMYYYY(checkinGlobal);
-        const checkoutV = formatFechaDDMMYYYY(checkoutGlobal);
+        const fechaIniV = veh.fecha_inicio || veh.fecha_retiro || veh.fecha;
+        const fechaFinV = veh.fecha_fin || veh.fecha_devolucion;
+        const fIniFmt = fechaIniV ? formatFechaDDMMYYYY(fechaIniV) : '';
+        const fFinFmt = fechaFinV ? formatFechaDDMMYYYY(fechaFinV) : '';
+        const tieneFecha = Boolean(fIniFmt && fIniFmt !== 'N/A');
         const localizador = veh.localizador || cotizacion.localizador || 'N/A';
 
         servicios.push({
@@ -335,7 +374,9 @@ export default function VoucherServicioModal({
           lineaDetalle: detalle,
           lineaDuracion: `Entrega y Devolución según itinerario`,
           fechasLabel: 'Periodo de Alquiler',
-          fechasValor: `${checkinV} - ${checkoutV}`,
+          fechasValor: tieneFecha
+            ? (fFinFmt && fFinFmt !== 'N/A' ? `${fIniFmt} - ${fFinFmt}` : fIniFmt)
+            : '',
           localizador: localizador,
           adultos: paxAdultos,
           ninos: paxNinos,
@@ -356,7 +397,8 @@ export default function VoucherServicioModal({
       cotizacion.otros.forEach((o, idx) => {
         const desc = getSafeString(o.descripcion, getSafeString(o.titulo, 'Servicio Adicional'));
         const esTraslado = desc.toLowerCase().includes('traslado');
-        const fechaO = o.fecha ? formatFechaDDMMYYYY(o.fecha) : 'A coordinar';
+        const fechaO = o.fecha ? formatFechaDDMMYYYY(o.fecha) : '';
+        const tieneFecha = Boolean(fechaO && fechaO !== 'N/A');
         const localizador = o.localizador || cotizacion.localizador || 'N/A';
 
         servicios.push({
@@ -366,9 +408,9 @@ export default function VoucherServicioModal({
           categoriaIcon: esTraslado ? trasladosIcon : serviciosIcon,
           tituloPrincipal: desc.replace(/^Servicio:\s*/i, ''),
           lineaDetalle: o.detalle || 'Servicio contratado a través de Plan de Viaje',
-          lineaDuracion: `Fecha Programada: ${fechaO}`,
+          lineaDuracion: tieneFecha ? `Fecha Programada: ${fechaO}` : '',
           fechasLabel: 'Fecha del Servicio',
-          fechasValor: fechaO,
+          fechasValor: tieneFecha ? fechaO : '',
           localizador: localizador,
           adultos: paxAdultos,
           ninos: paxNinos,
@@ -399,17 +441,25 @@ export default function VoucherServicioModal({
         const localizador = it.data?.localizador || it.localizador || cotizacion.localizador || 'N/A';
 
         if (tipo === 'hotel') {
-          const checkinH = formatFechaDDMMYYYY(checkinGlobal);
-          const checkoutH = formatFechaDDMMYYYY(checkoutGlobal);
-          const noches = it.data?.noches || 1;
+          const checkinH = it.data?.fecha_checkin ? formatFechaDDMMYYYY(it.data.fecha_checkin) : formatFechaDDMMYYYY(checkinGlobal);
+          const checkoutH = it.data?.fecha_checkout ? formatFechaDDMMYYYY(it.data.fecha_checkout) : formatFechaDDMMYYYY(checkoutGlobal);
+          const noches = Number(it.data?.noches || 1);
+          const regimen = getSafeString(it.data?.tipo, getSafeString(it.data?.regimen, 'Todo Incluido'));
+          let habNombre = getSafeString(it.data?.habitacion, getSafeString(it.data?.tipo_habitacion, ''));
+          let hotelTituloLimpio = titulo;
+          const matchParen = titulo.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+          if (matchParen) {
+            hotelTituloLimpio = matchParen[1].trim();
+            if (!habNombre) habNombre = matchParen[2].trim();
+          }
           servicios.push({
-            id: `item_hotel_${idx}`,
+            id: it.uid || `item_hotel_${idx}`,
             tipo: 'hotel',
             categoriaLabel: 'Alojamiento:',
             categoriaIcon: hotelesIcon,
-            tituloPrincipal: `${titulo} / Margarita`,
-            lineaDetalle: detalle ? `Habitación: ${detalle}` : 'Habitación: Estándar',
-            lineaDuracion: `${Number(noches) + 1} Días y ${noches} Noches - Todo Incluido`,
+            tituloPrincipal: hotelTituloLimpio,
+            lineaDetalle: habNombre ? `Habitación: ${habNombre}` : '',
+            lineaDuracion: `${noches + 1} Días y ${noches} Noches - ${regimen}`,
             fechasLabel: 'Checkin - Checkout',
             fechasValor: `${checkinH} - ${checkoutH}`,
             localizador: localizador,
@@ -425,8 +475,11 @@ export default function VoucherServicioModal({
             raw: it,
           });
         } else if (tipo === 'vuelo' || tipo === 'boletos_aereos' || tipo === 'vuelos') {
+          const fVuelo = it.data?.fecha_vuelo ? formatFechaDDMMYYYY(it.data.fecha_vuelo) : '';
+          const fRetorno = it.data?.fecha_retorno ? formatFechaDDMMYYYY(it.data.fecha_retorno) : '';
+          const tieneFechaV = Boolean(fVuelo && fVuelo !== 'N/A');
           servicios.push({
-            id: `item_vuelo_${idx}`,
+            id: it.uid || `item_vuelo_${idx}`,
             tipo: 'vuelo',
             categoriaLabel: 'Boletos Aéreos:',
             categoriaIcon: aerolineasIcon,
@@ -434,7 +487,7 @@ export default function VoucherServicioModal({
             lineaDetalle: detalle || 'Ruta aérea reservada',
             lineaDuracion: 'Horarios e itinerario confirmados',
             fechasLabel: 'Fecha de Vuelo',
-            fechasValor: formatFechaDDMMYYYY(checkinGlobal),
+            fechasValor: tieneFechaV ? (fRetorno && fRetorno !== 'N/A' ? `${fVuelo} - ${fRetorno}` : fVuelo) : '',
             localizador: localizador,
             adultos: adl,
             ninos: chd,
@@ -448,8 +501,10 @@ export default function VoucherServicioModal({
             raw: it,
           });
         } else if (tipo === 'traslado' || String(it.titulo || '').toLowerCase().includes('traslado')) {
+          const fTras = it.data?.fecha_traslado || it.data?.fecha;
+          const fTrasFmt = fTras ? formatFechaDDMMYYYY(fTras) : '';
           servicios.push({
-            id: `item_traslado_${idx}`,
+            id: it.uid || `item_traslado_${idx}`,
             tipo: 'traslado',
             categoriaLabel: 'Traslado Terrestre:',
             categoriaIcon: trasladosIcon,
@@ -457,7 +512,7 @@ export default function VoucherServicioModal({
             lineaDetalle: detalle || 'Traslado Turístico',
             lineaDuracion: 'Servicio programado',
             fechasLabel: 'Fecha del Servicio',
-            fechasValor: formatFechaDDMMYYYY(checkinGlobal),
+            fechasValor: fTrasFmt && fTrasFmt !== 'N/A' ? fTrasFmt : '',
             localizador: localizador,
             adultos: adl,
             ninos: chd,
@@ -471,16 +526,18 @@ export default function VoucherServicioModal({
             raw: it,
           });
         } else {
+          const fOtro = it.data?.fecha || it.data?.fecha_salida;
+          const fOtroFmt = fOtro ? formatFechaDDMMYYYY(fOtro) : '';
           servicios.push({
-            id: `item_otro_${idx}`,
+            id: it.uid || `item_otro_${idx}`,
             tipo: tipo || 'otro',
             categoriaLabel: 'Servicio Contratado:',
             categoriaIcon: serviciosIcon,
             tituloPrincipal: titulo,
             lineaDetalle: detalle || 'Servicio turístico según itinerario',
             lineaDuracion: 'Servicio confirmado',
-            fechasLabel: 'Fecha de Ejecución',
-            fechasValor: formatFechaDDMMYYYY(checkinGlobal),
+            fechasLabel: 'Fecha del Servicio',
+            fechasValor: fOtroFmt && fOtroFmt !== 'N/A' ? fOtroFmt : '',
             localizador: localizador,
             adultos: adl,
             ninos: chd,
@@ -528,9 +585,17 @@ export default function VoucherServicioModal({
   // Si se pasó un servicio inicial, seleccionarlo
   React.useEffect(() => {
     if (servicioInicial && listaServicios.length > 0) {
-      const idx = listaServicios.findIndex(
-        (s) => s.id === servicioInicial.id || s.raw === servicioInicial || s.tipo === servicioInicial.tipo
+      let idx = listaServicios.findIndex(
+        (s) =>
+          s.id === servicioInicial.uid ||
+          s.id === servicioInicial.id ||
+          (servicioInicial.tipo && servicioInicial.id && s.id === `${servicioInicial.tipo}_${servicioInicial.id}`) ||
+          (servicioInicial.id && s.raw?.id === servicioInicial.id) ||
+          s.raw === servicioInicial
       );
+      if (idx < 0) {
+        idx = listaServicios.findIndex((s) => s.tipo === servicioInicial.tipo);
+      }
       if (idx >= 0) setSelectedServiceIndex(idx);
     }
   }, [servicioInicial, listaServicios]);
@@ -548,6 +613,17 @@ export default function VoucherServicioModal({
 
   const handleCopyDetails = () => {
     if (!currentService) return;
+    const detalleLines = [
+      `*Detalle:* ${currentService.tituloPrincipal}`,
+      currentService.lineaDetalle,
+      currentService.lineaDuracion,
+    ].filter(Boolean).join('\n');
+
+    const fechaLine =
+      currentService.tipo === 'hotel' || currentService.fechasValor
+        ? `*${currentService.fechasLabel}:* ${currentService.fechasValor}\n`
+        : '';
+
     const txt = `*VOUCHER DE SERVICIO - PLAN DE VIAJE*
 *Voucher #:* ${numeroVoucher}
 *Fecha Emisión:* ${fechaEmision}
@@ -557,12 +633,9 @@ export default function VoucherServicioModal({
 *Pasajeros:* ${currentService.adultos} Adulto(s), ${currentService.ninos} Niño(s), ${currentService.infantes} Infante(s)
 
 *Servicio:* ${currentService.categoriaLabel}
-*Detalle:* ${currentService.tituloPrincipal}
-${currentService.lineaDetalle}
-${currentService.lineaDuracion}
+${detalleLines}
 
-*${currentService.fechasLabel}:* ${currentService.fechasValor}
-*Localizador:* ${currentService.localizador}
+${fechaLine}*Localizador:* ${currentService.localizador}
 
 *Emergencias:* (+58) 0414-8256478 ó (+58) 0412-2168234`;
 
@@ -851,27 +924,31 @@ ${currentService.lineaDuracion}
             </div>
 
             {/* Línea 2: Detalle / Habitación / Tipo */}
-            <div
-              style={{
-                fontSize: '15px',
-                fontWeight: '700',
-                color: '#00206D',
-                marginBottom: '5px',
-              }}
-            >
-              {srv.lineaDetalle}
-            </div>
+            {srv.lineaDetalle && (
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: '700',
+                  color: '#00206D',
+                  marginBottom: srv.lineaDuracion ? '5px' : '0',
+                }}
+              >
+                {srv.lineaDetalle}
+              </div>
+            )}
 
             {/* Línea 3: Duración y Plan */}
-            <div
-              style={{
-                fontSize: '15px',
-                fontWeight: '700',
-                color: '#00206D',
-              }}
-            >
-              {srv.lineaDuracion}
-            </div>
+            {srv.lineaDuracion && (
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: '700',
+                  color: '#00206D',
+                }}
+              >
+                {srv.lineaDuracion}
+              </div>
+            )}
           </div>
 
           {/* ========================================================= */}
@@ -886,27 +963,29 @@ ${currentService.lineaDuracion}
               boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)',
             }}
           >
-            {/* Lado Izquierdo Azul: Fechas */}
-            <div
-              style={{
-                background: '#00206D',
-                color: '#FFFFFF',
-                flex: '1.2',
-                padding: '8px 16px',
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}
-            >
-              <div style={{ fontSize: '12px', fontWeight: '600', color: '#CBD5E1' }}>
-                {srv.fechasLabel}
+            {/* Lado Izquierdo Azul: Fechas (Obligatorio en hoteles, opcional en otros servicios) */}
+            {(srv.tipo === 'hotel' || Boolean(srv.fechasValor)) && (
+              <div
+                style={{
+                  background: '#00206D',
+                  color: '#FFFFFF',
+                  flex: '1.2',
+                  padding: '8px 16px',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                <div style={{ fontSize: '12px', fontWeight: '600', color: '#CBD5E1' }}>
+                  {srv.fechasLabel}
+                </div>
+                <div style={{ fontSize: '15px', fontWeight: '800', color: '#FFFFFF', marginTop: '1px' }}>
+                  {srv.fechasValor}
+                </div>
               </div>
-              <div style={{ fontSize: '15px', fontWeight: '800', color: '#FFFFFF', marginTop: '1px' }}>
-                {srv.fechasValor}
-              </div>
-            </div>
+            )}
 
             {/* Lado Derecho Naranja: Localizador */}
             <div

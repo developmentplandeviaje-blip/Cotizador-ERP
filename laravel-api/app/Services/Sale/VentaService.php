@@ -18,6 +18,7 @@ use App\Models\Quote\OtroVenta;
 use App\Models\Catalog\Hotel;
 use App\Models\User;
 use App\Services\Catalog\PricingEngine;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use InvalidArgumentException;
@@ -333,6 +334,46 @@ class VentaService
     }
 
     /**
+     * Formatea un datetime de BD para el frontend conservando la hora solo si fue registrada (distinta de 00:00).
+     */
+    protected function formatFechaConHoraOpcional(?string $raw): ?string
+    {
+        if (empty($raw)) {
+            return null;
+        }
+        $clean = str_replace('T', ' ', trim($raw));
+        $datePart = substr($clean, 0, 10);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $datePart)) {
+            return null;
+        }
+        $timePart = strlen($clean) >= 16 ? substr($clean, 11, 5) : '';
+        if ($timePart !== '' && $timePart !== '00:00' && preg_match('/^\d{2}:\d{2}$/', $timePart)) {
+            return "{$datePart}T{$timePart}";
+        }
+        return $datePart;
+    }
+
+    /**
+     * Normaliza una fecha o fecha-hora del frontend ('YYYY-MM-DD' o 'YYYY-MM-DDTHH:mm') a formato MySQL DATETIME.
+     */
+    protected function normalizarDatetimeParaDb(?string $raw, ?string $fallback = null): ?string
+    {
+        if (empty($raw) || !is_string($raw)) {
+            return $fallback;
+        }
+        $clean = str_replace('T', ' ', trim($raw));
+        $datePart = substr($clean, 0, 10);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $datePart)) {
+            return $fallback;
+        }
+        $timePart = strlen($clean) >= 16 ? substr($clean, 11, 5) : '00:00';
+        if (!preg_match('/^\d{2}:\d{2}$/', $timePart)) {
+            $timePart = '00:00';
+        }
+        return "{$datePart} {$timePart}:00";
+    }
+
+    /**
      * Calcula los totales financieros y desglosa los ítems contratados de una venta.
      */
     protected function calcularTotalesVenta(Venta $v, bool $hideCosts = false): array
@@ -347,27 +388,34 @@ class VentaService
                 $hideCosts
             );
             $moneda = !empty($h->moneda) && $h->moneda !== 'USD' ? $h->moneda : ($h->habitacion?->tarifas?->first()?->moneda ?? $h->moneda ?? 'USD');
-            $monto = ($hotelData['precio_noche_adulto'] * max(1, (int)$hotelData['adultos'])
-                + $hotelData['precio_noche_adolescente'] * (int)($hotelData['adolescente'] ?? 0)
-                + $hotelData['precio_noche_nino'] * (int)($hotelData['ninos'] ?? 0)) * max(1, (int)$hotelData['noches']);
+            $nochesH = max(1, (int)$hotelData['noches']);
+            $diasH = $nochesH + 1;
+            $adultosH = max(1, (int)$hotelData['adultos']);
+            $adolH = (int)($hotelData['adolescente'] ?? 0);
+            $ninosH = (int)($hotelData['ninos'] ?? 0);
+            $monto = ($hotelData['precio_noche_adulto'] * $adultosH
+                + $hotelData['precio_noche_adolescente'] * $adolH
+                + $hotelData['precio_noche_nino'] * $ninosH) * $nochesH;
             $totalUSD += $monto;
+            $nombreHab = $h->habitacion?->habitacion ?? $h->tipo_habitacion ?? 'Estándar';
+            $detalleHotel = "{$nochesH} noches • {$diasH} días • {$adultosH} adultos" . ($adolH > 0 ? ", {$adolH} adol" : '') . ", {$ninosH} niños";
             $items[] = [
                 'uid' => 'hotel_' . $h->id,
                 'id' => $h->id,
                 'tipo' => 'hotel',
-                'titulo' => 'Hotel: ' . ($h->hotel?->nombre ?? 'Hotel'),
-                'detalle' => "{$hotelData['noches']} noches • Hab: " . ($h->tipo_habitacion ?? 'Estándar'),
+                'titulo' => ($h->hotel?->nombre ?? 'Hotel') . " ({$nombreHab})",
+                'detalle' => $detalleHotel,
                 'precio' => $monto,
                 'moneda' => $moneda,
                 'costo' => $hideCosts ? null : (
-                    (float)($hotelData['costo_noche_adulto'] ?? 0) * max(1, (int)$hotelData['adultos'])
-                    + (float)($hotelData['costo_noche_adolescente'] ?? 0) * (int)($hotelData['adolescente'] ?? 0)
-                    + (float)($hotelData['costo_noche_nino'] ?? 0) * (int)($hotelData['ninos'] ?? 0)
-                ) * max(1, (int)$hotelData['noches']),
+                    (float)($hotelData['costo_noche_adulto'] ?? 0) * $adultosH
+                    + (float)($hotelData['costo_noche_adolescente'] ?? 0) * $adolH
+                    + (float)($hotelData['costo_noche_nino'] ?? 0) * $ninosH
+                ) * $nochesH,
                 'data' => array_merge($hotelData, [
                     'id' => $h->id,
                     'id_ubicacion' => $h->hotel?->id_ubicacion,
-                    'tipo_habitacion' => $h->tipo_habitacion,
+                    'tipo_habitacion' => $h->habitacion?->habitacion ?? $h->tipo_habitacion ?? 'Estándar',
                     'moneda' => $moneda,
                     'fecha_checkin' => $h->fecha_checkin ? substr($h->fecha_checkin, 0, 10) : null,
                     'fecha_checkout' => $h->fecha_checkout ? substr($h->fecha_checkout, 0, 10) : null,
@@ -376,24 +424,38 @@ class VentaService
         }
 
         foreach ($v->vuelos as $vu) {
-            $monto = ($vu->precio_adulto * max(1, (int)$vu->adultos)
-                + $vu->precio_nino * (int)($vu->ninos ?? 0)
-                + $vu->precio_infante * (int)($vu->infantes ?? 0));
+            $adultosV = max(1, (int)$vu->adultos);
+            $ninosV = (int)($vu->ninos ?? 0);
+            $infantesV = (int)($vu->infantes ?? 0);
+            $monto = ($vu->precio_adulto * $adultosV
+                + $vu->precio_nino * $ninosV
+                + $vu->precio_infante * $infantesV);
             $totalUSD += $monto;
+            $paxDetalleVuelo = "{$adultosV} ad"
+                . ($ninosV > 0 ? ", {$ninosV} " . ($ninosV === 1 ? 'niño' : 'niños') : '')
+                . ($infantesV > 0 ? ", {$infantesV} inf" : '');
+            $fechaVueloVal = $this->formatFechaConHoraOpcional($vu->fecha_vuelo);
+            $fechaRetornoVal = $this->formatFechaConHoraOpcional($vu->fecha_retorno);
+            $fechaVueloStr = $fechaVueloVal ? str_replace('T', ' ', $fechaVueloVal) : 'Por definir';
+            $fechaRetornoStr = $fechaRetornoVal ? str_replace('T', ' ', $fechaRetornoVal) : 'Por definir';
             $items[] = [
                 'uid' => 'vuelo_' . $vu->id,
                 'id' => $vu->id,
                 'tipo' => 'vuelo',
-                'titulo' => 'Vuelo: ' . ($vu->aerolinea?->nombre ?? 'Aerolínea'),
-                'detalle' => 'Salida: ' . ($vu->fecha_vuelo ?? 'N/A') . ' • Retorno: ' . ($vu->fecha_retorno ?? 'N/A') . ' • ' . ($vu->itinerario ?? 'Ruta aérea'),
+                'titulo' => ($vu->aerolinea?->nombre ?? 'Aerolínea') . ' - ' . ($vu->itinerario ?: 'Ruta'),
+                'detalle' => "Salida: {$fechaVueloStr} • Retorno: {$fechaRetornoStr} • {$paxDetalleVuelo}",
                 'precio' => $monto,
-                'costo' => $hideCosts ? null : ((float)($vu->costo_adulto ?? 0) * max(1, (int)$vu->adultos)),
+                'costo' => $hideCosts ? null : (
+                    (float)($vu->costo_adulto ?? 0) * $adultosV
+                    + (float)($vu->costo_nino ?? 0) * $ninosV
+                    + (float)($vu->costo_infante ?? 0) * $infantesV
+                ),
                 'data' => [
                     'id' => $vu->id,
                     'id_aerolinea' => $vu->id_aerolinea,
                     'itinerario' => $vu->itinerario,
-                    'fecha_vuelo' => $vu->fecha_vuelo ? substr($vu->fecha_vuelo, 0, 10) : null,
-                    'fecha_retorno' => $vu->fecha_retorno ? substr($vu->fecha_retorno, 0, 10) : null,
+                    'fecha_vuelo' => $fechaVueloVal,
+                    'fecha_retorno' => $fechaRetornoVal,
                     'adultos' => (int)$vu->adultos,
                     'ninos' => (int)($vu->ninos ?? 0),
                     'infantes' => (int)($vu->infantes ?? 0),
@@ -410,19 +472,21 @@ class VentaService
         foreach ($v->traslados as $t) {
             $monto = (float)($t->precio_historico ?? 0);
             $totalUSD += $monto;
+            $fechaTrasladoVal = $this->formatFechaConHoraOpcional($t->fecha_traslado);
+            $fechaTrasladoRetVal = $this->formatFechaConHoraOpcional($t->fecha_retorno);
             $items[] = [
                 'uid' => 'traslado_' . $t->id,
                 'id' => $t->id,
                 'tipo' => 'traslado',
-                'titulo' => 'Traslado: ' . ($t->traslado?->ruta_origen ?? '') . ' - ' . ($t->traslado?->ruta_destino ?? ''),
-                'detalle' => 'Salida: ' . ($t->fecha_traslado ?? 'N/A') . ' • Retorno: ' . ($t->fecha_retorno ?? 'N/A'),
+                'titulo' => 'Traslado: ' . ($t->traslado?->ruta_origen ?? '') . (!empty($t->traslado?->ruta_destino) ? ' - ' . $t->traslado->ruta_destino : ''),
+                'detalle' => 'Salida: ' . ($fechaTrasladoVal ? str_replace('T', ' ', $fechaTrasladoVal) : 'Por definir') . ' • Retorno: ' . ($fechaTrasladoRetVal ? str_replace('T', ' ', $fechaTrasladoRetVal) : 'Por definir'),
                 'precio' => $monto,
                 'costo' => $hideCosts ? null : (float)($t->costo_historico ?? 0),
                 'data' => [
                     'id' => $t->id,
                     'id_traslado' => $t->id_traslado,
-                    'fecha_traslado' => $t->fecha_traslado ? substr($t->fecha_traslado, 0, 10) : null,
-                    'fecha_retorno' => $t->fecha_retorno ? substr($t->fecha_retorno, 0, 10) : null,
+                    'fecha_traslado' => $fechaTrasladoVal,
+                    'fecha_retorno' => $fechaTrasladoRetVal,
                     'adultos' => (int)($t->adultos ?? 1),
                     'ninos' => (int)($t->ninos ?? 0),
                     'infantes' => (int)($t->infantes ?? 0),
@@ -494,7 +558,7 @@ class VentaService
                 'uid' => 'vehiculo_' . $veh->id,
                 'id' => $veh->id,
                 'tipo' => 'vehiculo',
-                'titulo' => 'Vehículo: ' . ($veh->vehiculo?->marca ?? '') . ' ' . ($veh->vehiculo?->modelo ?? ''),
+                'titulo' => 'Vehículo: ' . trim(($veh->vehiculo?->marca ?? '') . ' ' . ($veh->vehiculo?->vehiculo ?? $veh->vehiculo?->modelo ?? '')),
                 'detalle' => "{$veh->dias} días de alquiler",
                 'precio' => $monto,
                 'costo' => $hideCosts ? null : $unitCost,
@@ -514,12 +578,14 @@ class VentaService
                 + $f->precio_nino * (int)($f->ninos ?? 0)
                 + $f->precio_vehiculo * (int)($f->vehiculos ?? 0));
             $totalUSD += $monto;
+            $fechaSalidaVal = $this->formatFechaConHoraOpcional($f->fecha_salida);
+            $fechaFerryRetVal = $this->formatFechaConHoraOpcional($f->fecha_retorno);
             $items[] = [
                 'uid' => 'ferry_' . $f->id,
                 'id' => $f->id,
                 'tipo' => 'ferry',
                 'titulo' => 'Ferry: ' . ($f->ruta ?? 'Ruta marítima'),
-                'detalle' => 'Salida: ' . ($f->fecha_salida ?? 'N/A') . ' • Retorno: ' . ($f->fecha_retorno ?? 'N/A') . ' • Itinerario: ' . ($f->itinerario ?? ''),
+                'detalle' => 'Salida: ' . ($fechaSalidaVal ? str_replace('T', ' ', $fechaSalidaVal) : 'Por definir') . ' • Retorno: ' . ($fechaFerryRetVal ? str_replace('T', ' ', $fechaFerryRetVal) : 'Por definir') . ' • Itinerario: ' . ($f->itinerario ?? ''),
                 'precio' => $monto,
                 'costo' => $hideCosts ? null : 0,
                 'data' => [
@@ -527,8 +593,8 @@ class VentaService
                     'ruta' => $f->ruta,
                     'clase' => 'Turista',
                     'itinerario' => $f->itinerario,
-                    'fecha_salida' => $f->fecha_salida ? substr($f->fecha_salida, 0, 10) : null,
-                    'fecha_retorno' => $f->fecha_retorno ? substr($f->fecha_retorno, 0, 10) : null,
+                    'fecha_salida' => $fechaSalidaVal,
+                    'fecha_retorno' => $fechaFerryRetVal,
                     'adultos' => (int)$f->adultos,
                     'ninos' => (int)($f->ninos ?? 0),
                     'infantes' => (int)($f->infantes ?? 0),
@@ -985,8 +1051,18 @@ class VentaService
             }
 
             if ($canEditProducts) {
-                if (isset($data['checkin'])) $venta->checkin = $data['checkin'];
-                if (isset($data['checkout'])) $venta->checkout = $data['checkout'];
+                if (!empty($data['checkin']) && is_string($data['checkin'])) {
+                    $checkinDate = substr(trim($data['checkin']), 0, 10);
+                    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkinDate)) {
+                        $venta->checkin = $checkinDate . ' 00:00:00';
+                    }
+                }
+                if (!empty($data['checkout']) && is_string($data['checkout'])) {
+                    $checkoutDate = substr(trim($data['checkout']), 0, 10);
+                    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkoutDate)) {
+                        $venta->checkout = $checkoutDate . ' 00:00:00';
+                    }
+                }
                 if (isset($data['descuento_porcentaje'])) $venta->descuento_porcentaje = $data['descuento_porcentaje'];
                 if (isset($data['descuento_monto'])) $venta->descuento_monto = $data['descuento_monto'];
 
@@ -1058,13 +1134,31 @@ class VentaService
                             $hotel->edad_adolescentes,
                             $isFreelancer
                         );
+                        $hotelCheckin = (!empty($hotelData['fecha_checkin']) && is_string($hotelData['fecha_checkin']) && preg_match('/^\d{4}-\d{2}-\d{2}/', trim($hotelData['fecha_checkin'])))
+                            ? substr(trim($hotelData['fecha_checkin']), 0, 10) . ' 00:00:00'
+                            : $venta->checkin;
+                        $hotelCheckout = (!empty($hotelData['fecha_checkout']) && is_string($hotelData['fecha_checkout']) && preg_match('/^\d{4}-\d{2}-\d{2}/', trim($hotelData['fecha_checkout'])))
+                            ? substr(trim($hotelData['fecha_checkout']), 0, 10) . ' 00:00:00'
+                            : $venta->checkout;
+                        $nochesHotel = max(1, (int)($hotelData['noches'] ?? 1));
+                        if (!empty($hotelCheckin) && !empty($hotelCheckout)) {
+                            try {
+                                $diffNoches = (int) Carbon::parse($hotelCheckin)->startOfDay()->diffInDays(Carbon::parse($hotelCheckout)->startOfDay(), false);
+                                if ($diffNoches > 0) {
+                                    $nochesHotel = $diffNoches;
+                                }
+                            } catch (\Throwable $e) {
+                                // Keep fallback noches
+                            }
+                        }
+
                         HotelVenta::create([
                             'id_venta' => $venta->id,
                             'id_hotel' => $idHotel,
                             'id_habitacion' => $hotelData['id_habitacion'] ?? 0,
                             'tipo' => $hotelData['tipo'] ?? 'Habitacion',
                             'moneda' => $hotelData['moneda'] ?? $h['moneda'] ?? 'USD',
-                            'noches' => $hotelData['noches'] ?? 1,
+                            'noches' => $nochesHotel,
                             'adultos' => $hotelData['adultos'] ?? 0,
                             'adolescente' => $hotelData['adolescente'] ?? 0,
                             'ninos' => $hotelData['ninos'] ?? 0,
@@ -1076,8 +1170,8 @@ class VentaService
                             'precio_noche_adolescente' => $hotelData['precio_noche_adolescente'] ?? 0,
                             'precio_noche_nino' => $hotelData['precio_noche_nino'] ?? 0,
                             'localizador' => $hotelData['localizador'] ?? $localizador,
-                            'fecha_checkin' => $hotelData['fecha_checkin'] ?? $venta->checkin,
-                            'fecha_checkout' => $hotelData['fecha_checkout'] ?? $venta->checkout,
+                            'fecha_checkin' => $hotelCheckin,
+                            'fecha_checkout' => $hotelCheckout,
                             'estado' => 'Pendiente',
                             'fecha_limite' => $hotelData['fecha_limite'] ?? now()->addDays(2)->toDateTimeString(),
                         ]);
@@ -1102,8 +1196,8 @@ class VentaService
                             'precio_adulto' => $v['precio_adulto'] ?? 0,
                             'precio_nino' => $v['precio_nino'] ?? 0,
                             'precio_infante' => $v['precio_infante'] ?? 0,
-                            'fecha_vuelo' => $v['fecha_vuelo'] ?? now()->toDateTimeString(),
-                            'fecha_retorno' => $v['fecha_retorno'] ?? null,
+                            'fecha_vuelo' => $this->normalizarDatetimeParaDb($v['fecha_vuelo'] ?? null, now()->format('Y-m-d') . ' 00:00:00'),
+                            'fecha_retorno' => $this->normalizarDatetimeParaDb($v['fecha_retorno'] ?? null, null),
                         ]);
                     }
                 }
@@ -1154,8 +1248,8 @@ class VentaService
                         TrasladoVenta::create([
                             'id_venta' => $venta->id,
                             'id_traslado' => $idTraslado,
-                            'fecha_traslado' => $t['fecha_traslado'] ?? now()->toDateTimeString(),
-                            'fecha_retorno' => $t['fecha_retorno'] ?? null,
+                            'fecha_traslado' => $this->normalizarDatetimeParaDb($t['fecha_traslado'] ?? null, now()->format('Y-m-d') . ' 00:00:00'),
+                            'fecha_retorno' => $this->normalizarDatetimeParaDb($t['fecha_retorno'] ?? null, null),
                             'adultos' => $t['adultos'] ?? 0,
                             'ninos' => $t['ninos'] ?? 0,
                             'infantes' => $t['infantes'] ?? 0,
@@ -1188,8 +1282,8 @@ class VentaService
                             'id_venta' => $venta->id,
                             'ruta' => $f['ruta'] ?? '',
                             'itinerario' => $f['itinerario'] ?? '',
-                            'fecha_salida' => $f['fecha_salida'] ?? null,
-                            'fecha_retorno' => $f['fecha_retorno'] ?? null,
+                            'fecha_salida' => $this->normalizarDatetimeParaDb($f['fecha_salida'] ?? null, null),
+                            'fecha_retorno' => $this->normalizarDatetimeParaDb($f['fecha_retorno'] ?? null, null),
                             'adultos' => $f['adultos'] ?? 0,
                             'ninos' => $f['ninos'] ?? 0,
                             'vehiculos' => $f['vehiculos'] ?? 0,
