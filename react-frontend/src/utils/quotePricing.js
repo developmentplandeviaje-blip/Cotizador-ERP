@@ -11,6 +11,61 @@ export const normalizeDateStr = (val) => {
   return '';
 };
 
+export const formatDateDisplay = (val) => {
+  const norm = normalizeDateStr(val);
+  if (!norm) return '';
+  const parts = norm.split('-');
+  if (parts.length !== 3) return norm;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+};
+
+export const getTarifasDateRange = (tarifas) => {
+  if (!Array.isArray(tarifas) || tarifas.length === 0) return null;
+  let minDesde = '';
+  let maxHasta = '';
+
+  for (const t of tarifas) {
+    const d = normalizeDateStr(t?.desde);
+    const h = normalizeDateStr(t?.hasta);
+    if (d && (!minDesde || d < minDesde)) minDesde = d;
+    if (h && (!maxHasta || h > maxHasta)) maxHasta = h;
+  }
+
+  if (!minDesde && !maxHasta) return null;
+  return {
+    desde: minDesde || maxHasta,
+    hasta: maxHasta || minDesde,
+  };
+};
+
+const getStayNightDates = (checkin, checkout) => {
+  const cIn = normalizeDateStr(checkin);
+  const cOut = normalizeDateStr(checkout) || cIn;
+  if (!cIn) return [];
+
+  const startMs = Date.parse(`${cIn}T00:00:00Z`);
+  const endMs = Date.parse(`${cOut}T00:00:00Z`);
+  if (!Number.isFinite(startMs)) return [];
+  if (!Number.isFinite(endMs) || endMs <= startMs) return [cIn];
+
+  const nights = [];
+  const totalDays = Math.min(730, Math.round((endMs - startMs) / 86400000));
+  for (let i = 0; i < totalDays; i++) {
+    const dt = new Date(startMs + i * 86400000);
+    nights.push(dt.toISOString().split('T')[0]);
+  }
+  return nights.length > 0 ? nights : [cIn];
+};
+
+const isDateCoveredByTarifa = (dateStr, t) => {
+  const d = normalizeDateStr(t?.desde);
+  const h = normalizeDateStr(t?.hasta);
+  if (!d && !h) return true; // Tarifa abierta sin fechas delimitadas
+  if (d && !h) return dateStr >= d;
+  if (!d && h) return dateStr <= h;
+  return dateStr >= d && dateStr <= h;
+};
+
 export const findTarifaForDates = (tarifas, checkin, checkout) => {
   if (!Array.isArray(tarifas) || tarifas.length === 0) return null;
 
@@ -21,87 +76,80 @@ export const findTarifaForDates = (tarifas, checkin, checkout) => {
     return tarifas[0];
   }
 
-  // 1. Checkin y checkout caen ambos dentro del rango de la tarifa (rango completo)
-  if (cIn && cOut) {
-    const perfectMatch = tarifas.find(t => {
-      const d = normalizeDateStr(t.desde);
-      const h = normalizeDateStr(t.hasta);
-      if (!d || !h) return false;
-      return cIn >= d && cOut <= h;
-    });
-    if (perfectMatch) return perfectMatch;
+  const nights = getStayNightDates(cIn, cOut);
+  if (nights.length === 0) return null;
+
+  // Verificar que todas las noches de la estadía tengan al menos una tarifa vigente
+  const allNightsCovered = nights.every(night =>
+    tarifas.some(t => isDateCoveredByTarifa(night, t))
+  );
+  if (!allNightsCovered) {
+    return null;
   }
 
-  // 2. La fecha de Check-in cae dentro del rango de la tarifa (el viaje inicia en esta temporada)
-  if (cIn) {
-    const checkinMatch = tarifas.find(t => {
-      const d = normalizeDateStr(t.desde);
-      const h = normalizeDateStr(t.hasta);
-      if (!d || !h) return false;
-      return cIn >= d && cIn <= h;
-    });
-    if (checkinMatch) return checkinMatch;
-  }
+  const lastNight = nights[nights.length - 1];
 
-  // 3. La fecha de Check-out cae dentro del rango de la tarifa
-  if (cOut) {
-    const checkoutMatch = tarifas.find(t => {
-      const d = normalizeDateStr(t.desde);
-      const h = normalizeDateStr(t.hasta);
-      if (!d || !h) return false;
-      return cOut >= d && cOut <= h;
-    });
-    if (checkoutMatch) return checkoutMatch;
-  }
+  // 1. Checkin y última noche caen dentro de una misma tarifa delimitada
+  const perfectMatch = tarifas.find(t => {
+    const d = normalizeDateStr(t?.desde);
+    const h = normalizeDateStr(t?.hasta);
+    if (!d || !h) return false;
+    return cIn >= d && lastNight <= h;
+  });
+  if (perfectMatch) return perfectMatch;
 
-  // 4. El rango de viaje envuelve por completo la temporada (cIn <= desde && cOut >= hasta)
-  if (cIn && cOut) {
-    const envelopMatch = tarifas.find(t => {
-      const d = normalizeDateStr(t.desde);
-      const h = normalizeDateStr(t.hasta);
-      if (!d || !h) return false;
-      return cIn <= d && cOut >= h;
-    });
-    if (envelopMatch) return envelopMatch;
-  }
+  // 2. La fecha de Check-in cae dentro de una tarifa delimitada (estadía cruza temporadas consecutivas cubiertas)
+  const checkinMatch = tarifas.find(t => {
+    const d = normalizeDateStr(t?.desde);
+    const h = normalizeDateStr(t?.hasta);
+    if (!d || !h) return false;
+    return cIn >= d && cIn <= h;
+  });
+  if (checkinMatch) return checkinMatch;
 
-  // 5. Tarifa abierta o sin fechas delimitadas (tarifa base o por defecto)
-  const openTarifa = tarifas.find(t => !normalizeDateStr(t.desde) && !normalizeDateStr(t.hasta));
+  // 3. Tarifa abierta o sin fechas delimitadas
+  const openTarifa = tarifas.find(t => !normalizeDateStr(t?.desde) && !normalizeDateStr(t?.hasta));
   if (openTarifa) return openTarifa;
 
-  // 6. Si no coincide exactamente con ningún rango, buscar la tarifa más cercana por proximidad de fechas al checkin
-  const refDate = cIn || cOut;
-  const inTime = Date.parse(`${refDate}T00:00:00Z`);
-  if (!isNaN(inTime)) {
-    let closestTarifa = tarifas[0];
-    let minDiff = Infinity;
+  return null;
+};
 
-    for (const t of tarifas) {
-      const d = normalizeDateStr(t.desde);
-      const h = normalizeDateStr(t.hasta);
-      if (!d && !h) continue;
+export const validateHotelTarifaAvailability = (tarifas, checkin, checkout) => {
+  const cIn = normalizeDateStr(checkin);
+  const cOut = normalizeDateStr(checkout) || cIn;
+  const availableRange = getTarifasDateRange(tarifas);
 
-      const dTime = d ? Date.parse(`${d}T00:00:00Z`) : null;
-      const hTime = h ? Date.parse(`${h}T00:00:00Z`) : null;
-
-      let diff = 0;
-      if (dTime !== null && inTime < dTime) {
-        diff = Math.abs(dTime - inTime);
-      } else if (hTime !== null && inTime > hTime) {
-        diff = Math.abs(inTime - hTime);
-      } else {
-        diff = 0;
-      }
-
-      if (diff < minDiff) {
-        minDiff = diff;
-        closestTarifa = t;
-      }
-    }
-    return closestTarifa;
+  if (!cIn) {
+    return {
+      available: Array.isArray(tarifas) && tarifas.length > 0,
+      tarifa: Array.isArray(tarifas) && tarifas.length > 0 ? tarifas[0] : null,
+      availableRange,
+      message: null,
+    };
   }
 
-  return tarifas[0];
+  const tarifa = findTarifaForDates(tarifas, cIn, cOut);
+  if (tarifa) {
+    return {
+      available: true,
+      tarifa,
+      availableRange,
+      message: null,
+    };
+  }
+
+  const reqStart = formatDateDisplay(cIn);
+  const reqEnd = formatDateDisplay(cOut);
+  const rangeSuffix = availableRange
+    ? ` Solo hasta la fecha ${formatDateDisplay(availableRange.desde)} - ${formatDateDisplay(availableRange.hasta)}`
+    : '';
+
+  return {
+    available: false,
+    tarifa: null,
+    availableRange,
+    message: `No se puede agregar el producto, no hay tarifas disponibles para ${reqStart} - ${reqEnd}.${rangeSuffix}`,
+  };
 };
 
 export const normalizeHotelAdolescentPassengers = (data, hotel, hideCosts = false) => {

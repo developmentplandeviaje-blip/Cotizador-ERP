@@ -4,7 +4,7 @@ import CustomSelect from '../../common/CustomSelect';
 import CustomDatePicker from '../../common/CustomDatePicker';
 import CustomNumberInput from '../../common/CustomNumberInput';
 import { formatFlightItinerary, sanitizePrecioCostoValue } from '../../../utils/validation';
-import { normalizeHotelAdolescentPassengers, findTarifaForDates } from '../../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, findTarifaForDates, validateHotelTarifaAvailability } from '../../../utils/quotePricing';
 import { showToast } from '../../../utils/toast';
 import HotelAsociadoSelect from '../HotelAsociadoSelect';
 
@@ -117,9 +117,10 @@ function EditarProductoModalContent({
   // When room changes in modal, auto-update rates if available
   const handleHabitacionChange = (habId) => {
     const hab = (selectedHotel?.habitaciones || []).find(h => String(h.id) === String(habId));
-    if (hab?.tarifas?.length > 0) {
-      const t = findTarifaForDates(hab.tarifas, fechasEfectivas.checkin, fechasEfectivas.checkout);
-      if (t) {
+    if (hab) {
+      const availability = validateHotelTarifaAvailability(hab.tarifas, fechasEfectivas.checkin, fechasEfectivas.checkout);
+      const t = availability.tarifa;
+      if (availability.available && t) {
         setFormData(prev => ({
           ...prev,
           id_habitacion: habId,
@@ -133,6 +134,20 @@ function EditarProductoModalContent({
         }));
         return;
       }
+      if (!availability.available && availability.message) {
+        showToast(availability.message, 'warning');
+      }
+      setFormData(prev => ({
+        ...prev,
+        id_habitacion: habId,
+        precio_noche_adulto: 0,
+        precio_noche_adolescente: 0,
+        precio_noche_nino: 0,
+        costo_noche_adulto: 0,
+        costo_noche_adolescente: 0,
+        costo_noche_nino: 0,
+      }));
+      return;
     }
     setFormData(prev => ({ ...prev, id_habitacion: habId }));
   };
@@ -211,6 +226,17 @@ function EditarProductoModalContent({
     if (tipo === 'hotel' && (!formData.id_hotel || Number(formData.id_hotel) <= 0)) {
       showToast('Debe seleccionar un hotel del catálogo.', 'warning');
       return;
+    }
+    if (tipo === 'hotel' && selectedHabitacion && fechasEfectivas.checkin) {
+      const availability = validateHotelTarifaAvailability(
+        selectedHabitacion.tarifas,
+        fechasEfectivas.checkin,
+        fechasEfectivas.checkout
+      );
+      if (!availability.available) {
+        showToast(availability.message, 'warning');
+        return;
+      }
     }
     if (tipo === 'vuelo' && (!formData.id_aerolinea || Number(formData.id_aerolinea) <= 0)) {
       showToast('Debe seleccionar una aerolínea del catálogo.', 'warning');

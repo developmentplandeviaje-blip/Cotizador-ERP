@@ -18,10 +18,9 @@ export const showToast = (messageOrOptions, type = 'info', options = {}) => {
     };
   }
 
-  // Ensure default duration if not specified
+  // Ensure default duration of 3 seconds if not specified
   if (detail.duration === undefined) {
-    // If it has interactive actions, default duration to 8000ms, otherwise 4500ms
-    detail.duration = (detail.actions && detail.actions.length > 0) ? 8000 : 4500;
+    detail.duration = 3000;
   }
 
   window.dispatchEvent(new CustomEvent('app-toast', { detail }));

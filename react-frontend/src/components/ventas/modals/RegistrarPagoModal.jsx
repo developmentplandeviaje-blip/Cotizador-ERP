@@ -21,14 +21,16 @@ export default function RegistrarPagoModal({ isOpen, onClose, venta, onSuccess, 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Cargar métodos de pago activos al abrir el modal
+  const ventaId = venta?.id;
+  const pagoId = pago?.id || null;
+
+  // Inicializar campos solo al abrir el modal o cambiar la venta/pago objetivo (usando IDs estables)
   useEffect(() => {
     if (!isOpen) return;
 
     setErrorMsg('');
     setSubmitting(false);
 
-    // Inicializar campos con datos de la venta (o del pago en modo edición)
     const clienteNombre = venta?.cliente?.nombre_completo || '';
     if (pago) {
       setQuienEnvia(pago.quien_envia || clienteNombre);
@@ -38,6 +40,9 @@ export default function RegistrarPagoModal({ isOpen, onClose, venta, onSuccess, 
       setMontoOriginal(String(Number(pago.monto_original ?? pago.monto_usd ?? 0)));
       setNumeroTransaccion(pago.numero_transaccion || '');
       setObservacion(pago.observacion || '');
+      if (pago.id_metodo) {
+        setIdMetodo(String(pago.id_metodo));
+      }
     } else {
       setQuienEnvia(clienteNombre);
       setTipoPago('abono_cuota');
@@ -47,28 +52,47 @@ export default function RegistrarPagoModal({ isOpen, onClose, venta, onSuccess, 
       setNumeroTransaccion('');
       setObservacion('');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, ventaId, pagoId]);
 
-    setLoadingMetodos(true);
+  // Cargar métodos de pago activos una sola vez al abrir el modal
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    if (metodos.length === 0) {
+      setLoadingMetodos(true);
+    }
+
     axios
       .get('/v1/finance/metodos-pago', { params: { per_page: 100 } })
       .then((res) => {
+        if (cancelled) return;
         const list = res.data?.data || res.data || [];
         const active = list.filter((m) => m.status !== false);
         setMetodos(active);
         if (pago?.id_metodo) {
           setIdMetodo(String(pago.id_metodo));
         } else if (active.length > 0) {
-          setIdMetodo(String(active[0].id));
+          setIdMetodo((prev) => prev || String(active[0].id));
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         console.error('Error al cargar métodos de pago:', err);
         showToast.error('No se pudieron cargar los métodos de pago.');
       })
       .finally(() => {
-        setLoadingMetodos(false);
+        if (!cancelled) {
+          setLoadingMetodos(false);
+        }
       });
-  }, [isOpen, venta]);
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, pagoId]);
 
   // Si cambia a USD, forzar tasa 1.0. Si cambia a VES o EUR, sugerir tasa base si está en 1.0
   const handleMonedaChange = (nuevaMoneda) => {

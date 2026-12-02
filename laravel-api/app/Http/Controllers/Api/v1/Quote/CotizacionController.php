@@ -20,7 +20,7 @@ class CotizacionController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $data = $this->service->listarCotizaciones($request->user(), $request->only(['search']));
+        $data = $this->service->listarCotizaciones($request->user(), $request->only(['search', 'fecha_desde', 'fecha_hasta']));
         return response()->json($data);
     }
 

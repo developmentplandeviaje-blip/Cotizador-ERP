@@ -166,14 +166,12 @@ export default function DashboardAdmin({ user, onNavigate, onUserChange }) {
                   const scope = item.scope || 'agencia';
                   try {
                     sessionStorage.setItem(`editing_venta_${scope}`, String(item.id));
-                    window.location.hash = `ventas_${scope}?editar=${item.id}`;
                   } catch {}
+                  const targetRoute = `ventas_${scope}?editar=${item.id}`;
                   if (onNavigate) {
-                    if (item.tipo === 'cotizacion') {
-                      onNavigate('ventas_cotizaciones');
-                    } else {
-                      onNavigate(`ventas_${scope}`);
-                    }
+                    onNavigate(targetRoute);
+                  } else {
+                    window.location.hash = targetRoute;
                   }
                 }}
               />

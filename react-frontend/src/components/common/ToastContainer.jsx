@@ -15,7 +15,7 @@ import React, { useState, useEffect, useRef } from 'react';
 function ToastItem({ toast, onDismiss }) {
   const [isExiting, setIsExiting] = useState(false);
   const timerRef = useRef(null);
-  const remainingTimeRef = useRef(toast.duration || 4500);
+  const remainingTimeRef = useRef(toast.duration || 3000);
   const startTimeRef = useRef(Date.now());
 
   const startTimer = () => {
@@ -247,7 +247,7 @@ export default function ToastContainer() {
         type: e.detail.type || 'info',
         title: e.detail.title,
         subtitle: e.detail.subtitle,
-        duration: e.detail.duration !== undefined ? e.detail.duration : 4500,
+        duration: e.detail.duration !== undefined ? e.detail.duration : 3000,
         actions: e.detail.actions || null,
       };
 

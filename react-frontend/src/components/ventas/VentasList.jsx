@@ -1,14 +1,15 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
 import Badge from '../common/Badge';
 import ConfirmationModal from '../common/ConfirmationModal';
 import CustomSelect from '../common/CustomSelect';
+import CustomDatePicker from '../common/CustomDatePicker';
 import Pagination from '../common/Pagination';
 import { DetalleVentaModal, RegistrarPagoModal, VoucherServicioModal, NotaCreditoModal } from './modals';
 import EditarCotizacion from './EditarCotizacion';
 import InformeCotizacionRapidaModal from '../cotizacion/modals/InformeCotizacionRapidaModal';
 import { showToast } from '../../utils/toast';
-import { formatMontoMoneda } from '../../utils/quotePricing';
+import { formatMontoMoneda, formatDateDisplay } from '../../utils/quotePricing';
 import imgSearch from '../../assets/lupa.svg';
 import imgpago from '../../assets/cash-stack.svg';
 import imgconfirmar from '../../assets/check-all.svg';
@@ -25,10 +26,39 @@ export default function VentasList({ tipo = 'agencia', user }) {
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
   const [filterEstado, setFilterEstado] = useState('todos'); // 'todos' | 'Venta' | 'Cotizacion'
   const [filterPago, setFilterPago] = useState('todos'); // 'todos' | 'pagado' | 'pendiente'
   const [filterAliadoId, setFilterAliadoId] = useState('');
   const [page, setPage] = useState(1);
+  const requestSeqRef = useRef(0);
+
+  // Debounce del buscador para consultar registros históricos en el servidor sin saturar
+  useEffect(() => {
+    const trimmed = searchTerm.trim();
+    if (trimmed === '') {
+      setDebouncedSearch('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Reiniciar filtros al cambiar de pestaña de ventas (Agencia / Freelancer / Aliados)
+  useEffect(() => {
+    setSearchTerm('');
+    setDebouncedSearch('');
+    setFechaDesde('');
+    setFechaHasta('');
+    setFilterEstado('todos');
+    setFilterPago('todos');
+    setFilterAliadoId('');
+    setPage(1);
+  }, [tipo]);
 
   // Modales y Edición con persistencia de URL y sessionStorage
   const getInitialEditingVentaId = () => {
@@ -185,8 +215,9 @@ export default function VentasList({ tipo = 'agencia', user }) {
     }
   }, [tipo]);
 
-  // Carga de ventas desde el backend
+  // Carga de ventas desde el backend (últimos 4 meses por defecto, o histórico completo al buscar / filtrar por rango)
   const fetchVentas = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -197,19 +228,32 @@ export default function VentasList({ tipo = 'agencia', user }) {
       if (tipo === 'aliados' && filterAliadoId) {
         params.id_aliado = filterAliadoId;
       }
+      if (debouncedSearch) {
+        params.search = debouncedSearch;
+      }
+      if (fechaDesde) {
+        params.fecha_desde = fechaDesde;
+      }
+      if (fechaHasta) {
+        params.fecha_hasta = fechaHasta;
+      }
 
       const res = await axios.get(`/v1/ventas/${tipo}`, { params });
+      if (seq !== requestSeqRef.current) return;
       const data = res.data || {};
       setVentas(Array.isArray(data.ventas) ? data.ventas : []);
       setStats(data.stats || null);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       console.error(`Error al cargar ventas (${tipo}):`, err);
       setError('No se pudieron cargar las ventas. Intente nuevamente.');
       showToast.error('Error al cargar ventas.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [tipo, filterEstado, filterAliadoId]);
+  }, [tipo, filterEstado, filterAliadoId, debouncedSearch, fechaDesde, fechaHasta]);
 
   useEffect(() => {
     fetchVentas();
@@ -360,14 +404,48 @@ export default function VentasList({ tipo = 'agencia', user }) {
           padding: '20px 24px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', color: '#FFFFFF' }}>
-              {infoConfig.title}
-            </h1>
-            <p style={{ margin: '3px 0 0 0', fontSize: '0.85rem', color: '#94A3B8' }}>
-              {infoConfig.subtitle}
-            </p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', color: '#FFFFFF' }}>
+                {infoConfig.title}
+              </h1>
+              <span
+                title="Por defecto se cargan los últimos 4 meses para mantener la página ágil. Usa el buscador o el filtro por rango para ver registros más antiguos."
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: '600',
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  background: (fechaDesde || fechaHasta)
+                    ? 'rgba(232, 114, 23, 0.18)'
+                    : debouncedSearch
+                    ? 'rgba(16, 185, 129, 0.16)'
+                    : 'rgba(59, 130, 246, 0.18)',
+                  border: (fechaDesde || fechaHasta)
+                    ? '1px solid rgba(232, 114, 23, 0.45)'
+                    : debouncedSearch
+                    ? '1px solid rgba(16, 185, 129, 0.4)'
+                    : '1px solid rgba(96, 165, 250, 0.35)',
+                  color: (fechaDesde || fechaHasta)
+                    ? '#FDBA74'
+                    : debouncedSearch
+                    ? '#6EE7B7'
+                    : '#93C5FD',
+                }}
+              >
+                {(fechaDesde || fechaHasta)
+                  ? `Rango: ${fechaDesde ? formatDateDisplay(fechaDesde) : '...'} - ${fechaHasta ? formatDateDisplay(fechaHasta) : '...'}`
+                  : debouncedSearch
+                  ? 'Búsqueda en todo el historial'
+                  : 'Últimos 4 meses'}
+              </span>
+            </div>
+            {infoConfig.subtitle && (
+              <p style={{ margin: '3px 0 0 0', fontSize: '0.85rem', color: '#94A3B8' }}>
+                {infoConfig.subtitle}
+              </p>
+            )}
           </div>
         </div>
 
@@ -599,74 +677,128 @@ export default function VentasList({ tipo = 'agencia', user }) {
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '16px',
+          gap: '12px',
           padding: '0 4px',
         }}
       >
-        {/* Barra de Búsqueda */}
-        <div style={{ position: 'relative', width: '380px', maxWidth: '100%' }}>
-          <span
-            style={{
-              position: 'absolute',
-              left: '14px',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: '#b9c8ddff',
-              pointerEvents: 'none',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            <img src={imgSearch} alt="" style={{ width: '18px', height: '18px' }} />
-          </span>
-          <input
-            type="text"
-            className="erp-input"
-            placeholder="Buscar por ficha, cliente o asesor..."
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setPage(1);
-            }}
-            style={{
-              width: '100%',
-              paddingLeft: '40px',
-              paddingRight: searchTerm ? '34px' : '16px',
-              borderRadius: '9999px',
-              background: 'linear-gradient(150deg, rgb(255 255 255 / 8%) 1%, rgb(0 17 89 / 65%) 73%, rgb(255 255 255 / 39%) 108%)',
-              height: '38px',
-              boxShadow: 'rgba(0, 0, 0, 0.4) 3px 3px 6px, rgba(255, 255, 255, 0.05) -3px -3px 6px',
-              border: '1px solid rgb(255 255 255 / 56%)',
-              color: '#FFFFFF',
-              fontSize: '0.875rem',
-              outline: 'none',
-              boxSizing: 'border-box',
-            }}
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm('');
+        {/* Barra de Búsqueda + Filtro por Rango de Fechas */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: '1 1 auto' }}>
+          <div style={{ position: 'relative', width: '320px', maxWidth: '100%' }}>
+            <span
+              style={{
+                position: 'absolute',
+                left: '14px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#b9c8ddff',
+                pointerEvents: 'none',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
+              <img src={imgSearch} alt="" style={{ width: '18px', height: '18px' }} />
+            </span>
+            <input
+              type="text"
+              className="erp-input"
+              placeholder="Buscar por ficha, cliente o asesor..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
                 setPage(1);
               }}
               style={{
-                position: 'absolute',
-                right: '12px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'transparent',
-                border: 'none',
-                color: '#94A3B8',
-                cursor: 'pointer',
-                fontSize: '14px',
-                padding: '2px',
+                width: '100%',
+                paddingLeft: '40px',
+                paddingRight: searchTerm ? '34px' : '16px',
+                borderRadius: '9999px',
+                background: 'linear-gradient(150deg, rgb(255 255 255 / 8%) 1%, rgb(0 17 89 / 65%) 73%, rgb(255 255 255 / 39%) 108%)',
+                height: '38px',
+                boxShadow: 'rgba(0, 0, 0, 0.4) 3px 3px 6px, rgba(255, 255, 255, 0.05) -3px -3px 6px',
+                border: '1px solid rgb(255 255 255 / 56%)',
+                color: '#FFFFFF',
+                fontSize: '0.875rem',
+                outline: 'none',
+                boxSizing: 'border-box',
               }}
-              title="Limpiar búsqueda"
-            >
-              ✕
-            </button>
-          )}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setDebouncedSearch('');
+                  setPage(1);
+                }}
+                style={{
+                  position: 'absolute',
+                  right: '12px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#94A3B8',
+                  cursor: 'pointer',
+                  fontSize: '14px',
+                  padding: '2px',
+                }}
+                title="Limpiar búsqueda"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {/* Filtro por Rango de Fechas */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <div style={{ width: '142px' }}>
+              <CustomDatePicker
+                value={fechaDesde}
+                onChange={(e) => {
+                  setFechaDesde(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Desde"
+              />
+            </div>
+            <span style={{ color: '#94A3B8', fontSize: '0.8rem', fontWeight: '600' }}>–</span>
+            <div style={{ width: '142px' }}>
+              <CustomDatePicker
+                value={fechaHasta}
+                min={fechaDesde || undefined}
+                onChange={(e) => {
+                  setFechaHasta(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Hasta"
+              />
+            </div>
+            {(fechaDesde || fechaHasta) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFechaDesde('');
+                  setFechaHasta('');
+                  setPage(1);
+                }}
+                style={{
+                  height: '38px',
+                  padding: '0 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(248, 113, 113, 0.4)',
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  color: '#FCA5A5',
+                  fontSize: '0.78rem',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+                title="Restablecer a los últimos 4 meses"
+              >
+                Limpiar rango
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Pestañas de Filtro (Estado y Pago) */}

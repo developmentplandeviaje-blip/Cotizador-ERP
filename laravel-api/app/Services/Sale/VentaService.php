@@ -107,6 +107,62 @@ class VentaService
             });
         }
 
+        // Búsqueda histórica y filtro por rango de fechas (por defecto: últimos 4 meses)
+        $search = trim((string)($filters['search'] ?? ''));
+        $fechaDesdeRaw = trim((string)($filters['fecha_desde'] ?? ''));
+        $fechaHastaRaw = trim((string)($filters['fecha_hasta'] ?? ''));
+        $fechaDesde = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesdeRaw) ? $fechaDesdeRaw : '';
+        $fechaHasta = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHastaRaw) ? $fechaHastaRaw : '';
+        $hasSearch = $search !== '';
+        $hasDateRange = $fechaDesde !== '' || $fechaHasta !== '';
+
+        if ($hasDateRange) {
+            if ($fechaDesde !== '') {
+                $query->where('fecha_creacion', '>=', $fechaDesde . ' 00:00:00');
+            }
+            if ($fechaHasta !== '') {
+                $query->where('fecha_creacion', '<=', $fechaHasta . ' 23:59:59');
+            }
+        } elseif (!$hasSearch) {
+            // Por defecto, cargar solo los últimos 4 meses para evitar sobrecargar la vista
+            $query->where('fecha_creacion', '>=', now()->subMonths(4)->startOfDay());
+        }
+
+        if ($hasSearch) {
+            $numericId = null;
+            if (ctype_digit($search)) {
+                $numericId = (int)$search;
+            } elseif (preg_match('/^[A-Za-z]{2}(\d+)$/', $search, $matches)) {
+                $numericId = (int)$matches[1];
+            }
+
+            $query->where(function ($q) use ($search, $numericId) {
+                $q->where('numero_ficha', 'like', "%{$search}%")
+                  ->orWhereHas('clientePrincipal', function ($cq) use ($search) {
+                      $cq->where('nombres', 'like', "%{$search}%")
+                         ->orWhere('apellidos', 'like', "%{$search}%")
+                         ->orWhereRaw("CONCAT(IFNULL(nombres, ''), ' ', IFNULL(apellidos, '')) LIKE ?", ["%{$search}%"])
+                         ->orWhere('documento', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('user', function ($uq) use ($search) {
+                      $uq->where('first_name', 'like', "%{$search}%")
+                         ->orWhere('last_name', 'like', "%{$search}%")
+                         ->orWhereRaw("CONCAT(IFNULL(first_name, ''), ' ', IFNULL(last_name, '')) LIKE ?", ["%{$search}%"])
+                         ->orWhereHas('aliado', function ($aq) use ($search) {
+                             $aq->where('razon_social', 'like', "%{$search}%")
+                                ->orWhere('rif', 'like', "%{$search}%");
+                         });
+                  });
+
+                if ($numericId !== null) {
+                    $q->orWhere('id', $numericId);
+                }
+            });
+
+            // Límite seguro para búsquedas muy amplias
+            $query->limit(500);
+        }
+
         $ventas = $query->get();
         if ($ventas->isEmpty()) {
             return [

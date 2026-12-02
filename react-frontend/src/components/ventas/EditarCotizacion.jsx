@@ -11,7 +11,7 @@ import { RegistrarPagoModal } from './modals';
 import { showToast } from '../../utils/toast';
 import { formatEmail, validateEmail, formatTelefono, formatCedula } from '../../utils/validation';
 import { PRODUCT_COLOR_MAP, PRODUCT_TABS } from '../cotizacion/cotizacionConstants';
-import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates } from '../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates, validateHotelTarifaAvailability } from '../../utils/quotePricing';
 import imgSearch from '../../assets/lupa.svg';
 import imgUsuario from '../../assets/Usuario.svg';
 import imgCalendario from '../../assets/calendario-01.svg';
@@ -1246,12 +1246,27 @@ export default function EditarCotizacion({
     if (isServicesLocked) return;
 
     if (noches > 0) {
+      const firstWarning = items.reduce((warn, item) => {
+        if (warn || item.tipo !== 'hotel') return warn;
+        const hotel = (catalogos.hoteles || []).find((h) => String(h.id) === String(item.data?.id_hotel));
+        const hab = (hotel?.habitaciones || []).find(h => String(h.id) === String(item.data?.id_habitacion));
+        if (!hab) return null;
+        const availability = validateHotelTarifaAvailability(hab.tarifas, newCheckin, newCheckout);
+        return !availability.available ? availability.message : null;
+      }, null);
+      if (firstWarning) {
+        showToast(firstWarning, 'warning');
+      }
+
       setItems((prev) =>
         prev.map((item) => {
           if (item.tipo !== 'hotel') return item;
           const hotel = (catalogos.hoteles || []).find((h) => String(h.id) === String(item.data?.id_hotel));
           const hab = (hotel?.habitaciones || []).find(h => String(h.id) === String(item.data?.id_habitacion));
-          const tarifa = findTarifaForDates(hab?.tarifas, newCheckin, newCheckout);
+          const availability = hab
+            ? validateHotelTarifaAvailability(hab.tarifas, newCheckin, newCheckout)
+            : { available: true, tarifa: null, message: null };
+          const tarifa = availability.tarifa;
 
           const itemData = {
             ...item.data,
@@ -1652,6 +1667,21 @@ export default function EditarCotizacion({
       setIsConvertingNotaCredito(false);
     }
   };
+
+  // Objeto memoizado para el modal de registro/edición de pagos (evita recrear la referencia en cada tick)
+  const ventaParaPago = useMemo(() => {
+    if (!venta) return null;
+    return {
+      ...venta,
+      total_usd: displayedTotal,
+      total_pagado: totalPagado,
+      saldo_pendiente: displayedSaldo,
+      cliente: {
+        ...(venta.cliente || {}),
+        nombre_completo: `${cliente.nombres} ${cliente.apellidos}`.trim() || 'Cliente General',
+      },
+    };
+  }, [venta, displayedTotal, totalPagado, displayedSaldo, cliente.nombres, cliente.apellidos]);
 
   // Objeto formateado para el visor de Informe oficial
   const cotizacionParaInforme = useMemo(() => {
@@ -3644,16 +3674,7 @@ export default function EditarCotizacion({
             setIsRegistrarPagoOpen(false);
             setPagoToEdit(null);
           }}
-          venta={{
-            ...venta,
-            total_usd: displayedTotal,
-            total_pagado: totalPagado,
-            saldo_pendiente: displayedSaldo,
-            cliente: {
-              ...(venta.cliente || {}),
-              nombre_completo: `${cliente.nombres} ${cliente.apellidos}`.trim() || 'Cliente General',
-            },
-          }}
+          venta={ventaParaPago}
           onSuccess={() => {
             fetchVentaDetalle();
             setIsRegistrarPagoOpen(false);

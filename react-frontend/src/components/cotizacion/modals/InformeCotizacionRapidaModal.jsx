@@ -17,23 +17,31 @@ import usuarioIcon from '../../../assets/Usuario.svg';
 import imprimirIcon from '../../../assets/Imprimir.svg';
 import volverIcon from '../../../assets/Volver.svg';
 
-export default function InformeCotizacionRapidaModal({
-  isOpen,
+export default function InformeCotizacionRapidaModal(props) {
+  if (!props.isOpen || !props.cotizacion) return null;
+  return <InformeCotizacionRapidaModalContent {...props} />;
+}
+
+function InformeCotizacionRapidaModalContent({
   onClose,
   cotizacion,
   tipoInforme = 'cotizacion',
   tasaReferencialVES = 62.50,
   onVerRegistro,
 }) {
+  const estadoNorm = (cotizacion?.estado || '').trim().toLowerCase();
+  const isVentaConfirmada =
+    ['confirmada', 'venta', 'confirmado'].includes(estadoNorm) ||
+    (!estadoNorm && tipoInforme === 'venta');
+
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('todas'); // 'todas' | '1' | '2'
   const [forceGroupedView, setForceGroupedView] = useState('auto'); // 'auto' | 'grouped' | 'ungrouped'
   const [forcePageLocation, setForcePageLocation] = useState('auto'); // 'auto' | 'p1' | 'p2'
-  const [currentView, setCurrentView] = useState(tipoInforme || 'cotizacion');
+  const [currentView, setCurrentView] = useState(isVentaConfirmada && tipoInforme === 'venta' ? 'venta' : 'cotizacion');
+  const [incluirCashea, setIncluirCashea] = useState(false);
 
-  if (!isOpen || !cotizacion) return null;
-
-  const esModoVenta = currentView === 'venta';
+  const esModoVenta = isVentaConfirmada && currentView === 'venta';
 
   // =========================================================================
   // NORMALIZACIÓN DE DATOS GENERALES
@@ -48,9 +56,12 @@ export default function InformeCotizacionRapidaModal({
       const candidates = [
         val.nombre,
         val.nombre_publico,
-        val.name,
+        val.tipo_excursion,
+        val.paquete,
         val.habitacion,
         val.ubicacion,
+        val.vehiculo,
+        val.name,
         val.titulo,
         val.descripcion,
       ];
@@ -96,23 +107,22 @@ export default function InformeCotizacionRapidaModal({
   
   const formatFechaDDMMYYYY = (dateStr) => {
     if (!dateStr || dateStr === 'N/A') return 'N/A';
-    const raw = String(dateStr).trim();
-    if (!raw || raw.startsWith('1970-01-01') || raw.startsWith('0000-00-00')) return 'N/A';
     try {
-      const clean = raw.split(/[T ]/)[0];
-      const parts = clean.split(/[-/]/);
-      if (parts.length === 3) {
-        if (parts[0].length === 4) return `${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[0]}`;
-        return `${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[2]}`;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) {
+        const parts = String(dateStr).split(/[-/]/);
+        if (parts.length === 3) {
+          if (parts[0].length === 4) return `${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[0]}`;
+          return `${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[2]}`;
+        }
+        return String(dateStr);
       }
-      const d = new Date(raw);
-      if (isNaN(d.getTime())) return raw;
       const day = String(d.getDate()).padStart(2, '0');
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const year = d.getFullYear();
       return `${day}-${month}-${year}`;
     } catch {
-      return raw;
+      return String(dateStr);
     }
   };
 
@@ -189,12 +199,11 @@ export default function InformeCotizacionRapidaModal({
     if (Array.isArray(cotizacion.hoteles)) {
       cotizacion.hoteles.forEach((h) => {
         const monto = (h.precio_noche_adulto * (h.adultos || 1) + (h.precio_noche_nino || 0) * (h.ninos || 0)) * (h.noches || 1);
-        const habStr = getSafeString(h.habitacion, getSafeString(h.tipo_habitacion, ''));
         items.push({
           uid: h.uid || `hotel_${h.id || Math.random()}`,
           tipo: 'hotel',
           titulo: h.hotel?.nombre || h.hotel || h.titulo || 'Hotel Seleccionado',
-          detalle: `${habStr ? `Habitación: ${habStr}, ` : ''}Noches: ${h.noches || 1}, ${h.tipo || 'Solo Alojamiento'}`,
+          detalle: `Habitacion: ${h.habitacion?.habitacion || h.tipo_habitacion || h.habitacion || 'Estándar'} , Noches: ${h.noches || 1}, ${h.tipo || 'Solo Alojamiento'}`,
           precio: monto,
           hotelRaw: h,
         });
@@ -206,7 +215,7 @@ export default function InformeCotizacionRapidaModal({
         items.push({
           tipo: 'excursion',
           titulo: 'Excursión',
-          detalle: e.excursion?.tipo_excursion || e.tipo_excursion || 'Excursión Turística',
+          detalle: e.excursion?.tipo_excursion || e.tipo_excursion || e.excursion || 'Excursión Turística',
           precio: monto,
           hotel_item_uids: e.hotel_item_uids || (e.hotel_item_uid ? [e.hotel_item_uid] : []),
           raw: e,
@@ -215,10 +224,13 @@ export default function InformeCotizacionRapidaModal({
     }
     if (Array.isArray(cotizacion.traslados)) {
       cotizacion.traslados.forEach((t) => {
+        const rutaOrigen = t.traslado?.ruta_origen || t.ruta_origen || '';
+        const rutaDestino = t.traslado?.ruta_destino || t.ruta_destino || '';
+        const rutaCompleta = rutaOrigen ? (rutaDestino ? `${rutaOrigen} - ${rutaDestino}` : rutaOrigen) : (t.detalle || 'Traslado Terrestre');
         items.push({
           tipo: 'traslado',
           titulo: 'Traslado',
-          detalle: t.traslado ? `${t.traslado.ruta_origen || ''} - ${t.traslado.ruta_destino || ''}` : (t.detalle || 'Traslado Terrestre'),
+          detalle: rutaCompleta,
           precio: Number(t.precio_historico || t.precio || 0),
           hotel_item_uids: t.hotel_item_uids || (t.hotel_item_uid ? [t.hotel_item_uid] : []),
           raw: t,
@@ -264,9 +276,10 @@ export default function InformeCotizacionRapidaModal({
     }
     if (Array.isArray(cotizacion.vehiculos)) {
       cotizacion.vehiculos.forEach((veh) => {
+        const marcaModelo = (veh.vehiculo ? `${veh.vehiculo.marca || ''} ${veh.vehiculo.vehiculo || veh.vehiculo.modelo || ''}` : `${veh.tipo_vehiculo || 'Vehículo'} ${veh.modelo || ''}`).trim() || 'Vehículo de Alquiler';
         items.push({
           tipo: 'vehiculo',
-          titulo: `Vehículo: ${veh.vehiculo?.marca || ''} ${veh.vehiculo?.modelo || veh.modelo || ''}`,
+          titulo: `Vehículo: ${marcaModelo}`,
           detalle: `${veh.dias || 1} Días.`,
           precio: Number(veh.precio_unitario || veh.precio || 0) * (veh.dias || 1),
           hotel_item_uids: veh.hotel_item_uids || (veh.hotel_item_uid ? [veh.hotel_item_uid] : []),
@@ -304,13 +317,11 @@ export default function InformeCotizacionRapidaModal({
         const total = Number(h.total || ((h.precio_noche_adulto * adl + (h.precio_noche_nino || 0) * chd) * (h.noches || 1)) || 0);
         
         const hotelNombre = getSafeString(h.hotel, getSafeString(h.nombre, 'Hotel Seleccionado'));
-        const habitacionNombre = getSafeString(h.habitacion, getSafeString(h.tipo_habitacion, ''));
+        const habitacionNombre = getSafeString(h.habitacion?.habitacion || h.tipo_habitacion || h.habitacion, 'Estándar');
 
         return {
           nombre: hotelNombre,
-          habitacionDetalle: habitacionNombre
-            ? `${habitacionNombre} / ${checkinH} / ${checkoutH}`
-            : `${checkinH} / ${checkoutH}`,
+          habitacionDetalle: `${habitacionNombre} / ${checkinH} / ${checkoutH}`,
           noches: h.noches || 1,
           paxStr: `${adl}/${chd < 10 ? '0' + chd : chd}${inf > 0 ? '/' + inf : ''}`,
           ninoGratis: Boolean(h.ninos_gratis > 0 || h.es_nino_gratis),
@@ -324,20 +335,9 @@ export default function InformeCotizacionRapidaModal({
     const hotelFromItems = items.filter((it) => (it.tipo || '').toLowerCase() === 'hotel');
     if (hotelFromItems.length > 0) {
       return hotelFromItems.map((h) => {
-        const rawTitulo = getSafeString(h.titulo, 'Hotel Seleccionado').replace(/^Hotel:\s*/i, '');
-        let habNombre = getSafeString(h.data?.habitacion, getSafeString(h.data?.tipo_habitacion, ''));
-        let nombreLimpio = rawTitulo;
-        const matchParen = rawTitulo.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
-        if (matchParen) {
-          nombreLimpio = matchParen[1].trim();
-          if (!habNombre) habNombre = matchParen[2].trim();
-        }
-        const habTexto = habNombre || getSafeString(h.detalle, '');
         return {
-          nombre: nombreLimpio,
-          habitacionDetalle: habTexto
-            ? `${habTexto} / ${checkinStr.replace(/\//g, '-')} / ${checkoutStr.replace(/\//g, '-')}`
-            : `${checkinStr.replace(/\//g, '-')} / ${checkoutStr.replace(/\//g, '-')}`,
+          nombre: getSafeString(h.titulo, 'Hotel Seleccionado').replace(/^Hotel:\s*/i, ''),
+          habitacionDetalle: `${getSafeString(h.detalle, 'Estándar')} / ${checkinStr.replace(/\//g, '-')} / ${checkoutStr.replace(/\//g, '-')}`,
           noches: h.data?.noches || h.noches || 1,
           paxStr: `${paxAdultos}/${paxNinos < 10 ? '0' + paxNinos : paxNinos}`,
           ninoGratis: false,
@@ -358,8 +358,7 @@ export default function InformeCotizacionRapidaModal({
         const chd = v.ninos ?? paxNinos;
         const inf = v.infantes ?? paxInfantes;
         const aerolinea = getSafeString(v.aerolinea, 'Aerolínea').replace(/^Vuelo:\s*/i, '');
-        const fechaVueloFmt = v.fecha_vuelo ? formatFechaDDMMYYYY(v.fecha_vuelo) : 'N/A';
-        const itinerarioFecha = `${v.itinerario || 'Ruta aérea'}${fechaVueloFmt && fechaVueloFmt !== 'N/A' ? ' / ' + fechaVueloFmt : ''}`;
+        const itinerarioFecha = `${v.itinerario || 'Ruta aérea'}${v.fecha_vuelo ? ' / ' + formatFechaDDMMYYYY(v.fecha_vuelo) : ''}`;
         const total = Number(
           v.total ??
           v.precio ??
@@ -404,7 +403,9 @@ export default function InformeCotizacionRapidaModal({
   const ventaTraslados = useMemo(() => {
     if (Array.isArray(cotizacion.traslados) && cotizacion.traslados.length > 0) {
       return cotizacion.traslados.map((t) => {
-        const titulo = getSafeString(t.traslado, 'Traslado').replace(/^Servicio:\s*/i, '');
+        const rutaOrigen = t.traslado?.ruta_origen || t.ruta_origen || '';
+        const rutaDestino = t.traslado?.ruta_destino || t.ruta_destino || '';
+        const titulo = rutaOrigen ? (rutaDestino ? `${rutaOrigen} - ${rutaDestino}` : rutaOrigen) : getSafeString(t.traslado, 'Traslado').replace(/^Servicio:\s*/i, '');
         const detalle = t.fecha ? `${formatFechaDDMMYYYY(t.fecha)} ${t.observacion ? '• ' + t.observacion : ''}` : (t.observacion || t.detalle || 'Traslado');
         const adl = t.adultos ?? paxAdultos;
         const chd = t.ninos ?? paxNinos;
@@ -496,7 +497,7 @@ export default function InformeCotizacionRapidaModal({
   const ventaExcursiones = useMemo(() => {
     if (Array.isArray(cotizacion.excursiones) && cotizacion.excursiones.length > 0) {
       return cotizacion.excursiones.map((e) => {
-        const titulo = getSafeString(e.tipo_excursion, getSafeString(e.excursion, 'Excursión')).replace(/^Excursión:\s*/i, '');
+        const titulo = getSafeString(e.excursion?.tipo_excursion || e.tipo_excursion || e.excursion, 'Excursión').replace(/^Excursión:\s*/i, '');
         const detalle = e.fecha ? formatFechaDDMMYYYY(e.fecha) : (e.detalle || 'Excursión Turística');
         const adl = e.adultos ?? paxAdultos;
         const chd = e.ninos ?? paxNinos;
@@ -536,7 +537,7 @@ export default function InformeCotizacionRapidaModal({
   const ventaPaquetes = useMemo(() => {
     if (Array.isArray(cotizacion.paquetes) && cotizacion.paquetes.length > 0) {
       return cotizacion.paquetes.map((p) => {
-        const titulo = getSafeString(p.paquete, 'Paquete Turístico').replace(/^Paquete:\s*/i, '');
+        const titulo = getSafeString(p.paquete?.paquete || p.paquete, 'Paquete Turístico').replace(/^Paquete:\s*/i, '');
         const detalle = p.fecha ? formatFechaDDMMYYYY(p.fecha) : (p.detalle || '');
         const adl = p.adultos ?? paxAdultos;
         const chd = p.ninos ?? paxNinos;
@@ -576,7 +577,7 @@ export default function InformeCotizacionRapidaModal({
   const ventaVehiculos = useMemo(() => {
     if (Array.isArray(cotizacion.vehiculos) && cotizacion.vehiculos.length > 0) {
       return cotizacion.vehiculos.map((v) => {
-        const titulo = `${v.tipo_vehiculo || 'Vehículo'} ${v.modelo || ''}`.trim();
+        const titulo = (v.vehiculo ? `${v.vehiculo.marca || ''} ${v.vehiculo.vehiculo || v.vehiculo.modelo || ''}` : `${v.tipo_vehiculo || 'Vehículo'} ${v.modelo || ''}`).trim() || 'Vehículo de Alquiler';
         const detalle = `${v.tipo_transmision || ''} • ${v.dias || 1} días ${v.observacion ? '• ' + v.observacion : ''}`.trim();
         const total = Number(
           v.total ??
@@ -999,41 +1000,43 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
               N° {numeroFicha}
             </span>
 
-            {/* Selector de Modo Venta vs Cotización */}
-            <div style={{ display: 'flex', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', padding: '2px', marginLeft: '6px' }}>
-              <button
-                type="button"
-                onClick={() => setCurrentView('cotizacion')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: currentView === 'cotizacion' ? '#021175' : 'transparent',
-                  color: '#FFFFFF',
-                  fontSize: '0.75rem',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                }}
-              >
-                Cotización
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentView('venta')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: currentView === 'venta' ? '#F26522' : 'transparent',
-                  color: '#FFFFFF',
-                  fontSize: '0.75rem',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                }}
-              >
-                Venta
-              </button>
-            </div>
+            {/* Selector de Modo Venta vs Cotización (Solo disponible cuando la ficha ya es Venta confirmada) */}
+            {isVentaConfirmada && (
+              <div style={{ display: 'flex', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', padding: '2px', marginLeft: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView('cotizacion')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: currentView === 'cotizacion' ? '#021175' : 'transparent',
+                    color: '#FFFFFF',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Cotización
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView('venta')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: currentView === 'venta' ? '#F26522' : 'transparent',
+                    color: '#FFFFFF',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Venta
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Lado Derecho: Acciones (Imprimir, WhatsApp, Cerrar) */}
@@ -1133,7 +1136,53 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
               </>
             )}
 
-            {/* Botón Imprimir / PDF (Usa Imprimir.svg) */}
+            {/* Selector Sin Cashea / Con Cashea (Exclusivo en modo Informe de Venta) */}
+            {esModoVenta && (
+              <div
+                style={{
+                  display: 'flex',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  borderRadius: '8px',
+                  padding: '2px',
+                }}
+                title="Seleccionar si el informe incluye la etiqueta CASHEA"
+              >
+                <button
+                  type="button"
+                  onClick={() => setIncluirCashea(false)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: !incluirCashea ? '#021175' : 'transparent',
+                    color: '#FFFFFF',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Sin Cashea
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncluirCashea(true)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: incluirCashea ? '#F26522' : 'transparent',
+                    color: '#FFFFFF',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Con Cashea
+                </button>
+              </div>
+            )}
+
+            {/* Botón único Imprimir / PDF (Usa Imprimir.svg) */}
             <button
               type="button"
               onClick={handlePrint}
@@ -1277,7 +1326,7 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
                 <div
                   style={{
                     position: 'absolute',
-                    top: '106px',
+                    top: '116px',
                     left: 0,
                     right: 0,
                     display: 'flex',
@@ -1288,7 +1337,7 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
                   <span
                     style={{
                       color: '#00206D',
-                      fontSize: '26px',
+                      fontSize: '23px',
                       fontWeight: '800',
                       letterSpacing: '3px',
                       textTransform: 'uppercase',
@@ -1303,12 +1352,31 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
                       color: '#00206D',
                       fontSize: '13.5px',
                       fontWeight: '700',
-                      marginTop: '7px',
+                      marginTop: '4px',
                     }}
                   >
                     Asesor: {asesorNombre}
                   </div>
                 </div>
+
+                {/* Etiqueta CASHEA (Opcional, esquina superior derecha sobre N. de Ficha) */}
+                {incluirCashea && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '124px',
+                      right: '42px',
+                      color: '#000000',
+                      fontSize: '26px',
+                      fontWeight: '800',
+                      letterSpacing: '0.6px',
+                      textTransform: 'uppercase',
+                      lineHeight: 1,
+                    }}
+                  >
+                    CASHEA
+                  </div>
+                )}
 
                 {/* Contenido Principal de la Venta */}
                 <div

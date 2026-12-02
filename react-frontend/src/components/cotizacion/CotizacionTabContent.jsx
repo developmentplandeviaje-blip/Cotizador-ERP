@@ -30,7 +30,7 @@ import {
 import HotelAsociadoSelect from './HotelAsociadoSelect';
 import DocumentScannerButton from './DocumentScannerButton';
 import { showToast } from '../../utils/toast';
-import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates } from '../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates, validateHotelTarifaAvailability } from '../../utils/quotePricing';
 import BatchDocumentScannerButton from './BatchDocumentScannerButton';
 import ConfirmationModal from '../common/ConfirmationModal';
 
@@ -183,12 +183,29 @@ export default function CotizacionTabContent({
       : 0;
     const dias = noches > 0 ? noches + 1 : 0;
 
+    if (noches > 0) {
+      const firstWarning = items.reduce((warn, item) => {
+        if (warn || item.tipo !== 'hotel') return warn;
+        const hotel = (catalogos.hoteles || []).find(h => String(h.id) === String(item.data?.id_hotel));
+        const habitacion = (hotel?.habitaciones || []).find(hab => String(hab.id) === String(item.data?.id_habitacion));
+        if (!habitacion) return null;
+        const availability = validateHotelTarifaAvailability(habitacion.tarifas, updatedFechas.checkin, updatedFechas.checkout);
+        return !availability.available ? availability.message : null;
+      }, null);
+      if (firstWarning) {
+        showToast(firstWarning, 'warning');
+      }
+    }
+
     setItems(prev => prev.map(item => {
       if (item.tipo !== 'hotel') return item;
 
       const hotel = (catalogos.hoteles || []).find(h => String(h.id) === String(item.data?.id_hotel));
       const habitacion = (hotel?.habitaciones || []).find(hab => String(hab.id) === String(item.data?.id_habitacion));
-      const tarifa = findTarifaForDates(habitacion?.tarifas, updatedFechas.checkin, updatedFechas.checkout);
+      const availability = habitacion
+        ? validateHotelTarifaAvailability(habitacion.tarifas, updatedFechas.checkin, updatedFechas.checkout)
+        : { available: true, tarifa: null, message: null };
+      const tarifa = availability.tarifa;
 
       const itemData = {
         ...item.data,
@@ -1165,9 +1182,10 @@ export default function CotizacionTabContent({
 
   // When room changes or travel dates change, preload rates matching travel dates
   useEffect(() => {
-    if (selectedHabitacion?.tarifas?.length > 0) {
-      const t = findTarifaForDates(selectedHabitacion.tarifas, fechasViaje.checkin, fechasViaje.checkout);
-      if (t) {
+    if (selectedHabitacion) {
+      const availability = validateHotelTarifaAvailability(selectedHabitacion.tarifas, fechasViaje.checkin, fechasViaje.checkout);
+      const t = availability.tarifa;
+      if (availability.available && t) {
         setHotelForm(prev => ({
           ...prev,
           moneda: t.moneda || 'USD',
@@ -1177,6 +1195,16 @@ export default function CotizacionTabContent({
           costo_noche_adulto: Number(t.costo_noche_adulto) > 0 ? t.costo_noche_adulto : '',
           costo_noche_adolescente: Number(t.costo_noche_adolescente) > 0 ? t.costo_noche_adolescente : '',
           costo_noche_nino: Number(t.costo_noche_nino) > 0 ? t.costo_noche_nino : '',
+        }));
+      } else {
+        setHotelForm(prev => ({
+          ...prev,
+          precio_noche_adulto: '',
+          precio_noche_adolescente: '',
+          precio_noche_nino: '',
+          costo_noche_adulto: '',
+          costo_noche_adolescente: '',
+          costo_noche_nino: '',
         }));
       }
     }
@@ -1322,7 +1350,18 @@ export default function CotizacionTabContent({
         return null;
       }
       const hotelObj = selectedHotel || {};
+      if (hotelObj?.habitaciones?.length > 0 && !hotelForm.id_habitacion) {
+        if (showErrors) showToast('Seleccione una habitación', 'warning');
+        return null;
+      }
       const habObj = selectedHabitacion || {};
+      if (hotelForm.id_habitacion && selectedHabitacion) {
+        const availability = validateHotelTarifaAvailability(habObj?.tarifas, fechasViaje.checkin, fechasViaje.checkout);
+        if (!availability.available) {
+          showToast(availability.message, 'warning');
+          return null;
+        }
+      }
       const matchingTarifa = findTarifaForDates(habObj?.tarifas, fechasViaje.checkin, fechasViaje.checkout);
 
       const precioAdulto = hotelForm.precio_noche_adulto !== '' && hotelForm.precio_noche_adulto !== undefined
@@ -2131,7 +2170,7 @@ export default function CotizacionTabContent({
         type: 'success',
         message: '¡Cotización registrada y guardada exitosamente!',
         subtitle: `Ficha: ${cotizGuardada.numero_ficha || cotizGuardada.id}`,
-        duration: 8000,
+        duration: 3000,
         actions: [
           {
             label: 'Ver Informe de Cotización Rápida',
@@ -2229,7 +2268,7 @@ export default function CotizacionTabContent({
         type: 'success',
         message: '¡Cotización rápida guardada exitosamente!',
         subtitle: `Ficha: #${rapidaGuardada.id}`,
-        duration: 8000,
+        duration: 3000,
         actions: [
           {
             label: 'Ver Informe de Cotización Rápida',

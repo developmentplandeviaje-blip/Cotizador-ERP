@@ -497,6 +497,12 @@ class CotizacionService
 
         $isAdmin = in_array(strtolower($user->level ?? ''), ['admin', 'administrador', 'lider', 'operativo', 'administracion', 'contabilidad']);
         $search = trim((string)($filters['search'] ?? ''));
+        $fechaDesdeRaw = trim((string)($filters['fecha_desde'] ?? ''));
+        $fechaHastaRaw = trim((string)($filters['fecha_hasta'] ?? ''));
+        $fechaDesde = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesdeRaw) ? $fechaDesdeRaw : '';
+        $fechaHasta = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHastaRaw) ? $fechaHastaRaw : '';
+        $hasSearch = $search !== '';
+        $hasDateRange = $fechaDesde !== '' || $fechaHasta !== '';
 
         $ventasQuery = Venta::with([
             'user',
@@ -513,7 +519,10 @@ class CotizacionService
             'otros',
             'referido',
         ])
-        ->where('estado', 'Cotizacion')
+        ->where(function ($q) {
+            $q->whereIn('estado', ['Cotizacion', 'Cotización', 'cotizacion', 'cotización'])
+              ->orWhere('estado', 'like', 'Cotizac%');
+        })
         ->latest('id')
         ->limit(300);
 
@@ -526,21 +535,68 @@ class CotizacionService
             $rapidasQuery->where('id_asesor', $user->id);
         }
 
-        if (!empty($search)) {
-            $ventasQuery->where(function ($q) use ($search) {
+        // Filtro por rango de fechas o ventana por defecto de últimos 4 meses
+        if ($hasDateRange) {
+            if ($fechaDesde !== '') {
+                $ventasQuery->where('fecha_creacion', '>=', $fechaDesde . ' 00:00:00');
+                $rapidasQuery->where('fecha', '>=', $fechaDesde . ' 00:00:00');
+            }
+            if ($fechaHasta !== '') {
+                $ventasQuery->where('fecha_creacion', '<=', $fechaHasta . ' 23:59:59');
+                $rapidasQuery->where('fecha', '<=', $fechaHasta . ' 23:59:59');
+            }
+        } elseif (!$hasSearch) {
+            $cutoff = now()->subMonths(4)->startOfDay();
+            $ventasQuery->where('fecha_creacion', '>=', $cutoff);
+            $rapidasQuery->where('fecha', '>=', $cutoff);
+        }
+
+        if ($hasSearch) {
+            $numericId = null;
+            $isFormattedFicha = false;
+            if (ctype_digit($search)) {
+                $numericId = (int)$search;
+            } elseif (preg_match('/^[A-Za-z]{2}(\d+)$/', $search, $matches)) {
+                $numericId = (int)$matches[1];
+                $isFormattedFicha = true;
+            }
+
+            $ventasQuery->where(function ($q) use ($search, $numericId) {
                 $q->where('numero_ficha', 'like', "%{$search}%")
-                  ->orWhere('id', 'like', "%{$search}%")
                   ->orWhereHas('clientePrincipal', function ($cq) use ($search) {
                       $cq->where('nombres', 'like', "%{$search}%")
                         ->orWhere('apellidos', 'like', "%{$search}%")
+                        ->orWhereRaw("CONCAT(IFNULL(nombres, ''), ' ', IFNULL(apellidos, '')) LIKE ?", ["%{$search}%"])
                         ->orWhere('documento', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('user', function ($uq) use ($search) {
+                      $uq->where('first_name', 'like', "%{$search}%")
+                         ->orWhere('last_name', 'like', "%{$search}%")
+                         ->orWhereRaw("CONCAT(IFNULL(first_name, ''), ' ', IFNULL(last_name, '')) LIKE ?", ["%{$search}%"]);
                   });
+                if ($numericId !== null) {
+                    $q->orWhere('id', $numericId);
+                }
             });
 
-            $rapidasQuery->where(function ($q) use ($search) {
-                $q->where('id', 'like', "%{$search}%")
-                  ->orWhere('data', 'like', "%{$search}%");
-            });
+            if ($isFormattedFicha && $numericId !== null) {
+                // Búsqueda directa por clave primaria cuando se ingresa código de ficha (ej. DQ92765)
+                $rapidasQuery->where('id', $numericId);
+            } else {
+                $rapidasQuery->where(function ($q) use ($search, $numericId) {
+                    if ($numericId !== null) {
+                        $q->where('id', $numericId)
+                          ->orWhere('data', 'like', "%{$search}%");
+                    } else {
+                        $q->where('data', 'like', "%{$search}%")
+                          ->orWhereHas('asesor', function ($aq) use ($search) {
+                              $aq->where('first_name', 'like', "%{$search}%")
+                                 ->orWhere('last_name', 'like', "%{$search}%")
+                                 ->orWhereRaw("CONCAT(IFNULL(first_name, ''), ' ', IFNULL(last_name, '')) LIKE ?", ["%{$search}%"]);
+                          });
+                    }
+                });
+            }
         }
 
         $ventas = $ventasQuery->get();
