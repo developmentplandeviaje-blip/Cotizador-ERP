@@ -797,37 +797,14 @@ class LegacySaleSyncService
     }
 
     /**
-     * Safely resolves child rows from plandv-cotizador, handling the legacy bug
-     * where recent sales (>= 16108) stored numero_ficha in id_venta instead of ventas.id.
+     * Resolves child rows from plandv-cotizador strictly by ventas.id
+     * to prevent cross-contaminating older sales whose id matches a newer numero_ficha.
      */
     protected function resolveChildRows(string $table, object $legacyVenta): Collection
     {
-        $ventaId = (int) $legacyVenta->id;
-        $ficha = is_numeric($legacyVenta->numero_ficha) ? (int) $legacyVenta->numero_ficha : null;
-
-        // If this legacyVenta is an older sale whose id matches a newer sale's numero_ficha,
-        // avoid claiming rows that actually belong to the newer sale.
-        if ($ventaId < self::LEGACY_FICHA_DIVERGENCE_ID) {
-            $claimedByNewerSale = $this->src->table('ventas')
-                ->where('id', '>=', self::LEGACY_FICHA_DIVERGENCE_ID)
-                ->where('numero_ficha', (string) $ventaId)
-                ->exists();
-
-            if ($claimedByNewerSale) {
-                return collect();
-            }
-        }
-
-        $rows = $this->src->table($table)->where('id_venta', $ventaId)->get();
-        if ($rows->isNotEmpty()) {
-            return $rows;
-        }
-
-        if ($ficha !== null && $ficha !== $ventaId && $ventaId >= self::LEGACY_FICHA_DIVERGENCE_ID) {
-            return $this->src->table($table)->where('id_venta', $ficha)->get();
-        }
-
-        return collect();
+        return $this->src->table($table)
+            ->where('id_venta', (int) $legacyVenta->id)
+            ->get();
     }
 
     protected function parseServiciosPago(?string $productosRaw, Venta $venta): array
