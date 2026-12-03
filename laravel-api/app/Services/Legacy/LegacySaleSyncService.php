@@ -241,7 +241,52 @@ class LegacySaleSyncService
             $stats['traslados']++;
         }
 
-        // 8. Métodos de pago
+        // 8. Vehículos y Agencias de Vehículos
+        foreach ($this->src->table('vehiculo_agencia')->orderBy('id')->cursor() as $va) {
+            $ubicacionId = Ubicacion::where('legacy_id', $va->id_ubicacion)->value('id') ?? $defaultUbicacionId;
+            $exists = DB::table('vehiculo_agencia')->where('legacy_id', $va->id)->exists();
+            $payload = [
+                'legacy_id' => $va->id,
+                'id_ubicacion' => $ubicacionId,
+                'agencia' => mb_substr($this->utf8($va->agencia ?? 'Agencia'), 0, 255),
+                'nota' => $this->utf8($va->nota ?? ''),
+                'date_creation' => $this->validDate($va->date_creation ?? null, now()),
+            ];
+            if ($exists) {
+                DB::table('vehiculo_agencia')->where('legacy_id', $va->id)->update($payload);
+            } else {
+                DB::table('vehiculo_agencia')->insert($payload);
+            }
+        }
+
+        $defaultAgenciaId = DB::table('vehiculo_agencia')->value('id');
+        if (!$defaultAgenciaId) {
+            $defaultAgenciaId = DB::table('vehiculo_agencia')->insertGetId([
+                'id_ubicacion' => $defaultUbicacionId,
+                'agencia' => 'Agencia Histórica',
+                'nota' => '',
+                'date_creation' => now(),
+            ]);
+        }
+
+        foreach ($this->src->table('vehiculo')->orderBy('id')->cursor() as $v) {
+            $agenciaId = DB::table('vehiculo_agencia')->where('legacy_id', $v->id_vehiculo_agencia)->value('id') ?? $defaultAgenciaId;
+            Vehiculo::updateOrCreate(
+                ['legacy_id' => $v->id],
+                [
+                    'id_vehiculo_agencia' => $agenciaId,
+                    'marca' => mb_substr($this->utf8($v->marca ?? $v->vehiculo ?? 'Vehículo'), 0, 255),
+                    'vehiculo' => mb_substr($this->utf8($v->vehiculo ?? 'Vehículo'), 0, 255),
+                    'ano' => mb_substr((string) ($v->ano ?? 'N/A'), 0, 20),
+                    'tipo_vehiculo' => $this->utf8($v->tipo_vehiculo ?? 'Estándar'),
+                    'tipo_transmision' => $this->utf8($v->tipo_transmision ?? 'Automática'),
+                    'nota' => $this->utf8($v->nota ?? ''),
+                ]
+            );
+            $stats['vehiculos']++;
+        }
+
+        // 9. Métodos de pago
         foreach ($this->src->table('metodo_pago')->orderBy('id')->cursor() as $mp) {
             MetodoPago::updateOrCreate(
                 ['legacy_id' => $mp->id],
