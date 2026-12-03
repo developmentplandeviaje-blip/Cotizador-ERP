@@ -1337,14 +1337,21 @@ class VentaService
                         FerryVenta::create([
                             'id_venta' => $venta->id,
                             'ruta' => $f['ruta'] ?? '',
+                            'clase' => $f['clase'] ?? '',
                             'itinerario' => $f['itinerario'] ?? '',
                             'fecha_salida' => $this->normalizarDatetimeParaDb($f['fecha_salida'] ?? null, null),
                             'fecha_retorno' => $this->normalizarDatetimeParaDb($f['fecha_retorno'] ?? null, null),
                             'adultos' => $f['adultos'] ?? 0,
                             'ninos' => $f['ninos'] ?? 0,
+                            'infantes' => $f['infantes'] ?? 0,
                             'vehiculos' => $f['vehiculos'] ?? 0,
+                            'costo_adulto' => $f['costo_adulto'] ?? 0,
+                            'costo_nino' => $f['costo_nino'] ?? 0,
+                            'costo_infante' => $f['costo_infante'] ?? 0,
+                            'costo_vehiculo' => $f['costo_vehiculo'] ?? 0,
                             'precio_adulto' => $f['precio_adulto'] ?? 0,
                             'precio_nino' => $f['precio_nino'] ?? 0,
+                            'precio_infante' => $f['precio_infante'] ?? 0,
                             'precio_vehiculo' => $f['precio_vehiculo'] ?? 0,
                         ]);
                     }
