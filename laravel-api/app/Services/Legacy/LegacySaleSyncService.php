@@ -90,8 +90,11 @@ class LegacySaleSyncService
                         'legacy_id' => $u->id,
                         'nombre' => mb_substr($nombreAgencia, 0, 100),
                         'correo' => $u->correo_agencia ?: $u->email,
-                        'telefono_1' => mb_substr((string) ($u->telefono_agencia ?? ''), 0, 20),
-                        'direccion' => mb_substr((string) $this->utf8($u->direccion_agencia ?? ''), 0, 255),
+                        'telefono_1' => mb_substr((string) ($u->telefono_1 ?? $u->telefono_agencia ?? 'N/A'), 0, 20),
+                        'direccion' => mb_substr((string) $this->utf8($u->direccion ?? $u->direccion_agencia ?? 'Venezuela'), 0, 255),
+                        'color_primario' => $u->color_agencia ?: '#1e3a8a',
+                        'logo_url' => $u->logo_agencia ?: '',
+                        'hoja_membrete_config' => $this->utf8($u->hoja_agencia ?: '{}'),
                     ]
                 );
                 $idFreelancer = $freelancer->id;
