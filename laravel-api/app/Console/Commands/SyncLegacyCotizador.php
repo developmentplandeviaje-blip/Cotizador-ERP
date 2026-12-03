@@ -7,10 +7,12 @@ use App\Models\LegacySyncLog;
 use App\Services\Legacy\LegacySaleSyncService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SyncLegacyCotizador extends Command
 {
     protected $signature = 'sync:legacy-cotizador
+                            {--fresh : Vacía las tablas de negocio de plandv-erp antes de sincronizar}
                             {--incremental : Sincroniza únicamente registros nuevos o modificados desde la última corrida}
                             {--sync : Ejecuta los lotes de forma síncrona en lugar de despacharlos a la cola}
                             {--chunk=100 : Cantidad de ventas por lote}';
@@ -25,6 +27,10 @@ class SyncLegacyCotizador extends Command
         $src = DB::connection('cotizador_legacy');
         $src->disableQueryLog();
         DB::connection('mysql')->disableQueryLog();
+
+        if ($this->option('fresh')) {
+            $this->truncateErpTables();
+        }
 
         $this->info('1/4 Sincronizando catálogos maestros (ubicaciones, aerolíneas, usuarios, hoteles, tarifas y métodos de pago)...');
         $catalogStats = $syncService->syncMasterCatalogs();
@@ -150,5 +156,35 @@ class SyncLegacyCotizador extends Command
         $this->info("Sincronización finalizada: {$totalVentas} ventas " . ($runSync ? 'procesadas' : 'encoladas') . ", {$gastosCount} gastos, {$rapidasCount} cotizaciones rápidas.");
 
         return self::SUCCESS;
+    }
+
+    protected function truncateErpTables(): void
+    {
+        $this->warn('Vaciando tablas de negocio en plandv-erp...');
+        $dst = DB::connection('mysql');
+        $dst->statement('SET FOREIGN_KEY_CHECKS=0;');
+
+        $tables = [
+            'legacy_sync_logs',
+            'pago_venta_detalle', 'pago_venta', 'comisiones_venta',
+            'hotel_venta', 'vuelo_venta', 'excursion_venta', 'paquete_venta',
+            'traslado_venta', 'vehiculo_venta', 'ferry_venta', 'otro_venta',
+            'persona_venta', 'ventas', 'cotizaciones_rapidas',
+            'tarifa_habitacion', 'habitacion_hotel', 'hotel_regla_comercial', 'hotel',
+            'vehiculo_tarifa', 'vehiculo', 'vehiculo_agencia',
+            'excursion', 'paquete', 'traslado', 'chofer', 'aerolinea', 'ubicacion',
+            'metodo_pago_asesor', 'metodo_pago_banco', 'metodo_pago_digital', 'metodo_pago_logo', 'metodo_pago',
+            'user_comision_config', 'login_logs', 'token_device', 'personal_access_tokens',
+            'user', 'freelancer', 'referidos', 'gastos',
+        ];
+
+        foreach ($tables as $table) {
+            if (Schema::hasTable($table)) {
+                $dst->table($table)->truncate();
+            }
+        }
+
+        $dst->statement('SET FOREIGN_KEY_CHECKS=1;');
+        $this->info('Base de datos plandv-erp vaciada correctamente.');
     }
 }

@@ -654,6 +654,16 @@ class LegacySaleSyncService
                     $numTrans = mb_substr($numTrans, 0, 97) . '...';
                 }
 
+                $tasaCambio = max(0.0001, (float) ($pv->tasa_pago ?: $pv->tasa ?: 1));
+                if ($tasaCambio > 999999.9999) {
+                    $tasaCalculada = ((float) $pv->total > 0 && $montoOrig > 0)
+                        ? round($montoOrig / (float) $pv->total, 4)
+                        : 1;
+                    $tasaCambio = ($tasaCalculada > 0 && $tasaCalculada <= 999999.9999)
+                        ? $tasaCalculada
+                        : 999999.9999;
+                }
+
                 $pago = PagoVenta::updateOrCreate(
                     ['legacy_id' => (int) $pv->id],
                     [
@@ -662,10 +672,10 @@ class LegacySaleSyncService
                         'numero_transaccion' => $numTrans ?: 'N/A',
                         'tipo_pago' => 'pago_total',
                         'moneda_pago' => $moneda,
-                        'monto_original' => $montoOrig,
-                        'tasa_cambio' => max(0.0001, (float) ($pv->tasa_pago ?: $pv->tasa ?: 1)),
-                        'monto_usd' => (float) $pv->total,
-                        'comision_bancaria' => (float) ($pv->comision_bancaria ?? 0),
+                        'monto_original' => min(9999999999.99, max(0, $montoOrig)),
+                        'tasa_cambio' => $tasaCambio,
+                        'monto_usd' => min(99999999.99, max(0, (float) $pv->total)),
+                        'comision_bancaria' => min(99999999.99, max(0, (float) ($pv->comision_bancaria ?? 0))),
                         'quien_envia' => mb_substr(trim((string) $this->utf8($pv->quien_envia ?: 'Cliente')), 0, 200),
                         'observacion' => $obsPago !== '' ? $obsPago : null,
                         'id_credito' => !empty($pv->id_credito) ? $pv->id_credito : null,
