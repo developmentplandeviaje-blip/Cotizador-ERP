@@ -13,6 +13,7 @@ class PagoVenta extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'id_venta',
         'id_metodo',
         'numero_transaccion',
@@ -49,5 +50,10 @@ class PagoVenta extends Model
     public function detalles(): HasMany
     {
         return $this->hasMany(PagoVentaDetalle::class, 'id_pago');
+    }
+
+    public function comisiones(): HasMany
+    {
+        return $this->hasMany(ComisionVenta::class, 'id_venta');
     }
 }

@@ -14,6 +14,7 @@ class Aerolinea extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'nombre',
         'tipo',
     ];

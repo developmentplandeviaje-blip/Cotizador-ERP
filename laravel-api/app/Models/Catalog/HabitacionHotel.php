@@ -15,6 +15,7 @@ class HabitacionHotel extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'id_hotel',
         'habitacion',
         'cantidad_personas',

@@ -15,6 +15,7 @@ class Paquete extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'id_ubicacion',
         'paquete',
         'costo_adulto',

@@ -15,6 +15,7 @@ class Venta extends Model
     protected $hidden = ['localizador'];
 
     protected $fillable = [
+        'legacy_id',
         'id_user',
         'id_referidos',
         'numero_ficha',
@@ -122,5 +123,10 @@ class Venta extends Model
     public function pagos(): HasMany
     {
         return $this->hasMany(\App\Models\Finance\PagoVenta::class, 'id_venta');
+    }
+
+    public function comisiones(): HasMany
+    {
+        return $this->hasMany(ComisionVenta::class, 'id_venta');
     }
 }

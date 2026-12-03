@@ -16,6 +16,7 @@ class Excursion extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'id_ubicacion',
         'tipo_excursion',
         'costo_adulto',

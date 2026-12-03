@@ -16,6 +16,7 @@ class Vehiculo extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'id_vehiculo_agencia',
         'marca',
         'vehiculo',

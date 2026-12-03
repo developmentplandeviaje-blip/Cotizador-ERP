@@ -13,6 +13,7 @@ class CotizacionRapida extends Model
     protected $appends = ['numero_ficha'];
 
     protected $fillable = [
+        'legacy_id',
         'id_asesor',
         'fecha',
         'data',

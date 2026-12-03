@@ -15,8 +15,10 @@ class Traslado extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'id_ubicacion',
         'ruta_origen',
+        'ruta_destino',
         'costo',
         'precio_publico',
         'tipo_servicio',

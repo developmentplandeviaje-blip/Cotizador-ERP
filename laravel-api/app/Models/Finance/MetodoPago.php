@@ -18,6 +18,7 @@ class MetodoPago extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'legacy_id',
         'nombre',
         'nombre_publico',
         'tipo',
