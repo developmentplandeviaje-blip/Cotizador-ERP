@@ -104,7 +104,7 @@ class LegacySaleSyncService
             $existingByLegacy = User::where('legacy_id', $u->id)->first();
             $existingByEmail = User::where('email', $email)->first();
 
-            if (!$existingByLegacy && $existingByEmail) {
+            if ($existingByEmail && (!$existingByLegacy || $existingByEmail->id !== $existingByLegacy->id)) {
                 $email = "legacy_{$u->id}_{$email}";
             }
 
