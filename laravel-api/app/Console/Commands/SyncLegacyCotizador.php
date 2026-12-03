@@ -21,6 +21,9 @@ class SyncLegacyCotizador extends Command
 
     public function handle(LegacySaleSyncService $syncService): int
     {
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(0);
+
         $incremental = (bool) $this->option('incremental');
         $runSync = (bool) $this->option('sync');
         $chunkSize = max(10, (int) $this->option('chunk'));
@@ -128,7 +131,7 @@ class SyncLegacyCotizador extends Command
             ]);
         }
 
-        // 4. Sincronizar Cotizaciones Rápidas
+        // 4. Sincronizar Cotizaciones Rápidas por bloques para no saturar RAM
         $this->info('4/4 Sincronizando cotizaciones rápidas...');
         $rapidasLog = LegacySyncLog::firstOrCreate(
             ['entity' => 'cotizaciones_rapidas'],
@@ -140,18 +143,19 @@ class SyncLegacyCotizador extends Command
         }
         $rapidasCount = 0;
         $maxRapidaId = (int) $rapidasLog->last_legacy_id;
-        foreach ($rapidasQuery->cursor() as $rapida) {
-            $syncService->syncCotizacionRapida($rapida);
-            $rapidasCount++;
-            $maxRapidaId = max($maxRapidaId, (int) $rapida->id);
-        }
-        if ($rapidasCount > 0) {
+        $rapidasQuery->chunkById(1000, function ($rows) use ($syncService, &$rapidasCount, &$maxRapidaId, $rapidasLog) {
+            foreach ($rows as $rapida) {
+                $syncService->syncCotizacionRapida($rapida);
+                $rapidasCount++;
+                $maxRapidaId = max($maxRapidaId, (int) $rapida->id);
+            }
             $rapidasLog->update([
                 'last_legacy_id' => $maxRapidaId,
                 'last_synced_at' => now(),
-                'records_processed' => $rapidasLog->records_processed + $rapidasCount,
+                'records_processed' => $rapidasLog->records_processed + count($rows),
             ]);
-        }
+            $this->line("  Cotizaciones rápidas sincronizadas: {$rapidasCount} (hasta ID {$maxRapidaId})");
+        });
 
         $this->info("Sincronización finalizada: {$totalVentas} ventas " . ($runSync ? 'procesadas' : 'encoladas') . ", {$gastosCount} gastos, {$rapidasCount} cotizaciones rápidas.");
 
