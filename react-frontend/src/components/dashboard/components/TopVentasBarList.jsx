@@ -2,28 +2,31 @@ import React from 'react';
 
 export default function TopVentasBarList({
   items = [],
-  loading = false
+  loading = false,
+  hideTitle = false
 }) {
   return (
     <div 
       className="dash-card" 
       style={{ 
-        padding: '20px 22px', 
+        padding: hideTitle ? '12px 20px' : '20px 22px', 
         display: 'flex', 
         flexDirection: 'column',
         justifyContent: 'center',
-        gap: '18px',
+        gap: hideTitle ? '8px' : '18px',
         minWidth: '220px',
-        minHeight: '160px'
+        minHeight: hideTitle ? 'auto' : '160px'
       }}
     >
       {/* Title */}
-      <span style={{ fontSize: '1rem', fontWeight: '800', color: '#ffffff', letterSpacing: '0.2px' }}>
-        Top De Ventas
-      </span>
+      {!hideTitle && (
+        <span style={{ fontSize: '1rem', fontWeight: '800', color: '#ffffff', letterSpacing: '0.2px' }}>
+          Top De Ventas
+        </span>
+      )}
 
       {/* Progress Bars */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: hideTitle ? '8px' : '14px' }}>
         {loading ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '4px 0' }}>
             {[1, 2, 3].map((n) => (

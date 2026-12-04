@@ -166,7 +166,7 @@ export default function VentasList({ tipo = 'agencia', user }) {
   };
 
   // Código Diario de Administrador para desbloqueo
-  const isAdminOrLeader = ['administrador', 'admin', 'lider', 'líder'].includes((user?.level || '').toLowerCase().trim());
+  const canCopyDailyCode = ['administrador', 'admin', 'administracion', 'administración', 'sub gerente', 'gerente'].includes((user?.level || '').toLowerCase().trim());
   const canViewAllSales = ['administrador', 'admin', 'lider', 'líder', 'operativo', 'administracion', 'contabilidad'].includes((user?.level || '').toLowerCase().trim());
   const showAsesorColumn = canViewAllSales;
   const totalColumns = 7 + (showAsesorColumn ? 1 : 0) + (tipo === 'aliados' ? 1 : 0);
@@ -174,13 +174,13 @@ export default function VentasList({ tipo = 'agencia', user }) {
   const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
-    if (!isAdminOrLeader) return;
+    if (!canCopyDailyCode) return;
     axios.get('/v1/ventas/autorizacion/codigo-diario')
       .then((res) => {
         if (res.data?.codigo) setDailyCode(res.data.codigo);
       })
       .catch((err) => console.warn('Error al cargar código diario en ventas:', err));
-  }, [isAdminOrLeader]);
+  }, [canCopyDailyCode]);
 
   const handleCopyCode = () => {
     if (!dailyCode) return;

@@ -478,17 +478,17 @@ export default function EditarCotizacion({
   const [remainingSeconds, setRemainingSeconds] = useState(0);
 
   // Código Diario de Administrador
-  const isAdminOrLeader = ['administrador', 'admin', 'lider'].includes((user?.level || '').toLowerCase());
+  const canUseDailyAdminCode = ['administrador', 'admin', 'administracion', 'administración', 'sub gerente', 'gerente'].includes((user?.level || '').trim().toLowerCase());
   const [dailyAdminCode, setDailyAdminCode] = useState(null);
 
   useEffect(() => {
-    if (!isAdminOrLeader) return;
+    if (!canUseDailyAdminCode) return;
     axios.get('/v1/ventas/autorizacion/codigo-diario')
       .then((res) => {
         if (res.data?.codigo) setDailyAdminCode(res.data.codigo);
       })
       .catch((err) => console.warn('Error al cargar código diario en edición:', err));
-  }, [isAdminOrLeader]);
+  }, [canUseDailyAdminCode]);
 
   // Carga inicial de catálogos
   useEffect(() => {
@@ -3831,7 +3831,7 @@ export default function EditarCotizacion({
               </div>
             </div>
 
-            {isAdminOrLeader && dailyAdminCode && (
+            {canUseDailyAdminCode && dailyAdminCode && (
               <div
                 style={{
                   display: 'flex',

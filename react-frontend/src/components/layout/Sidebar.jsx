@@ -69,19 +69,19 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
   const canViewFreelancerUsers = isAdmin || isTarifas || isFreelancer;
   const canViewAliadosUsers = isAdmin || isAliado;
 
-  const isAdminOrLeader = isAdmin || isAdministracion || isLider;
+  const canCopyDailyCode = isAdmin || isAdministracion;
 
   const [dailyCodeData, setDailyCodeData] = useState(null);
   const [copiedDailyCode, setCopiedDailyCode] = useState(false);
 
   useEffect(() => {
-    if (!isAdminOrLeader) return;
+    if (!canCopyDailyCode) return;
     axios.get('/v1/ventas/autorizacion/codigo-diario')
       .then((res) => {
         if (res.data?.codigo) setDailyCodeData(res.data);
       })
       .catch((err) => console.warn('No se pudo cargar el código de autorización diario:', err));
-  }, [isAdminOrLeader]);
+  }, [canCopyDailyCode]);
 
   const handleCopyDailyCode = (e) => {
     e?.stopPropagation();
@@ -754,7 +754,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
               marginBottom: '8px',
             }}
           >
-            {isAdminOrLeader && (
+            {canCopyDailyCode && (
               <button
                 type="button"
                 className="liquid-glass-sub-btn"

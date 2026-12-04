@@ -3,30 +3,24 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 export default function ActivityFeedCard({
   items = [],
   loading = false,
-  onViewItem
+  onViewItem,
+  maxItems = 10,
+  minItems = 5
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('todos'); // 'todos' | 'venta' | 'cotizacion' | 'nota_credito'
   const [currentPage, setCurrentPage] = useState(0); // 0, 1, 2
 
-  // Card reference and dynamic capacity between 6 and 10 items
+  // Card reference and dynamic capacity between minItems and maxItems
   const cardRef = useRef(null);
-  const [itemsPerPage, setItemsPerPage] = useState(8);
+  const [itemsPerPage, setItemsPerPage] = useState(Math.min(8, maxItems));
 
   useEffect(() => {
     if (!cardRef.current) return;
     const calculateCapacity = (height) => {
-      // Non-list overhead inside card:
-      // Padding top (16px) + Padding bottom (12px) = 28px
-      // Search bar + margin = ~42px
-      // Bottom dots + margin = ~26px
-      // Gap between sections = ~16px
-      // Total overhead ≈ 112px
       const availableListHeight = Math.max(0, height - 112);
-      // Each pill has ~36px height + gap ~6px ≈ 42px
       const calculated = Math.floor(availableListHeight / 42);
-      // Dynamically vary between 6 and 10 items per page depending on size
-      const clamped = Math.max(6, Math.min(10, calculated));
+      const clamped = Math.max(minItems, Math.min(maxItems, calculated));
       setItemsPerPage(clamped);
     };
 
@@ -42,7 +36,7 @@ export default function ActivityFeedCard({
     calculateCapacity(cardRef.current.offsetHeight);
 
     return () => ro.disconnect();
-  }, []);
+  }, [minItems, maxItems]);
 
   // 30 Realistic Items (3 full pages of 10) matching Ventas Agencia exactly
   const defaultItems = useMemo(() => [
@@ -135,7 +129,7 @@ export default function ActivityFeedCard({
         justifyContent: 'space-between',
         gap: '10px',
         height: '100%',
-        minHeight: '390px',
+        minHeight: '260px',
         boxSizing: 'border-box'
       }}
     >

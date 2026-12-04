@@ -52,9 +52,9 @@ class VentaController extends Controller
     public function obtenerCodigoDiario(Request $request): JsonResponse
     {
         $user = $request->user();
-        $isAdminOrLeader = in_array(strtolower($user->level ?? ''), ['admin', 'administrador', 'lider']);
-        if (!$isAdminOrLeader) {
-            abort(403, 'Solo los usuarios administradores o líderes pueden consultar el código de autorización.');
+        $canViewDailyCode = in_array(mb_strtolower(trim($user->level ?? '')), ['admin', 'administrador', 'administracion', 'administración', 'sub gerente', 'gerente'], true);
+        if (!$canViewDailyCode) {
+            abort(403, 'Solo los usuarios administradores pueden consultar el código de autorización.');
         }
 
         $info = $this->service->obtenerCodigoDiario();

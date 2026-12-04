@@ -10,7 +10,8 @@ export default function SpeedAnualCard({
   speedData, 
   loading = false,
   moneda = "USD",
-  initialDot = 0 
+  initialDot = 0,
+  compact = false
 }) {
   const [activeDot, setActiveDot] = useState(initialDot);
 
@@ -36,34 +37,37 @@ export default function SpeedAnualCard({
   const filledLength = ((clampedPct / 100) * totalArcLength).toFixed(1);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: compact ? '6px' : '10px', height: '100%' }}>
       <div 
         className="dash-card" 
         style={{ 
-          padding: '18px 26px', 
+          padding: compact ? '12px 20px' : '18px 24px', 
           display: 'flex', 
           flexDirection: 'column', 
           alignItems: 'center', 
+          justifyContent: 'center',
           textAlign: 'center',
-          minWidth: '220px',
+          minWidth: compact ? '190px' : '200px',
+          width: '100%',
+          flex: 1,
           userSelect: 'none'
         }}
       >
         {/* Title */}
         <span style={{ 
-          fontSize: '0.95rem', 
+          fontSize: compact ? '0.85rem' : '0.95rem', 
           fontWeight: '800', 
           color: '#ffffff', 
           letterSpacing: '0.8px', 
-          marginBottom: '12px',
+          marginBottom: compact ? '6px' : '12px',
           transition: 'all 0.3s ease'
         }}>
           {currentConfig.title}
         </span>
 
         {/* 3D Gauge Arch SVG */}
-        <div style={{ position: 'relative', width: '150px', height: '85px', display: 'flex', justifyContent: 'center' }}>
-          <svg width="150" height="85" viewBox="0 0 150 85">
+        <div style={{ position: 'relative', width: compact ? '120px' : '150px', height: compact ? '68px' : '85px', display: 'flex', justifyContent: 'center' }}>
+          <svg width={compact ? "120" : "150"} height={compact ? "68" : "85"} viewBox="0 0 150 85">
             <defs>
               <linearGradient id="speedArchGrad" x1="0%" y1="100%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="#1d4ed8" />
@@ -131,9 +135,9 @@ export default function SpeedAnualCard({
         <div 
           className="dash-glow-badge-orange" 
           style={{ 
-            marginBottom: '14px', 
-            fontSize: '0.88rem', 
-            padding: '5px 16px',
+            marginBottom: compact ? '8px' : '14px', 
+            fontSize: compact ? '0.82rem' : '0.88rem', 
+            padding: compact ? '4px 14px' : '5px 16px',
             transition: 'all 0.3s ease'
           }}
         >
@@ -141,11 +145,11 @@ export default function SpeedAnualCard({
         </div>
 
         {/* Total Recibido */}
-        <span style={{ fontSize: '0.78rem', color: 'rgba(255, 255, 255, 0.7)', fontWeight: '500', marginBottom: '3px' }}>
+        <span style={{ fontSize: compact ? '0.72rem' : '0.78rem', color: 'rgba(255, 255, 255, 0.7)', fontWeight: '500', marginBottom: '2px' }}>
           Total recibido
         </span>
         <span style={{ 
-          fontSize: '1.2rem', 
+          fontSize: compact ? '1.05rem' : '1.2rem', 
           fontWeight: '800', 
           color: '#ffffff', 
           letterSpacing: '0.2px',

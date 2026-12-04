@@ -81,7 +81,9 @@ function getShortMonth(monthName = '') {
 
 export default function TrimestralChart({
   trimestralData,
-  loading = false
+  loading = false,
+  minHeight = '260px',
+  compact = false
 }) {
   // 'ventas' | 'cotizaciones'
   const [activeSeries, setActiveSeries] = useState('ventas');
@@ -230,11 +232,11 @@ export default function TrimestralChart({
     <div 
       className="dash-card" 
       style={{ 
-        padding: '22px 24px 18px 24px', 
+        padding: compact ? '14px 20px 12px 20px' : '22px 24px 18px 24px', 
         display: 'flex', 
         flexDirection: 'column',
         height: '100%',
-        minHeight: '340px',
+        minHeight: compact ? '210px' : minHeight,
         boxSizing: 'border-box'
       }}
     >
@@ -284,10 +286,10 @@ export default function TrimestralChart({
       {/* SVG Wave Chart Container - Expands to fill available vertical space */}
       <div 
         ref={chartWrapperRef}
-        style={{ width: '100%', flex: 1, minHeight: '220px', display: 'flex', flexDirection: 'column' }}
+        style={{ width: '100%', flex: 1, minHeight: compact ? '130px' : '180px', display: 'flex', flexDirection: 'column' }}
       >
         {/* SVG Chart Area with 100% Crisp HTML Overlays */}
-        <div style={{ position: 'relative', width: '100%', flex: 1, minHeight: '180px' }}>
+        <div style={{ position: 'relative', width: '100%', flex: 1, minHeight: compact ? '110px' : '150px' }}>
           <svg 
             width="100%" 
             height="100%" 

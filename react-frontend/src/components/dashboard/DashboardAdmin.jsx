@@ -133,6 +133,7 @@ export default function DashboardAdmin({ user, onNavigate, onUserChange }) {
                     legendBlue={{ label: "Confirmada", value: topVentasData.ventasKpi?.confirmadas ?? 0 }}
                     legendOrange={{ label: "Anulada", value: topVentasData.ventasKpi?.anuladas ?? 0 }}
                     loading={topVentasData.loading}
+                    onClick={() => onNavigate && onNavigate('dashboard_ventas')}
                   />
                 </div>
               </div>

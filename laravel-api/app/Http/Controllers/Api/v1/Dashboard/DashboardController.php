@@ -998,4 +998,331 @@ class DashboardController extends Controller
             ],
         ]);
     }
+
+    /**
+     * Listado detallado de fichas (Ventas, Cotizaciones, Notas de Crédito, Eliminadas / Anuladas)
+     * con métricas financieras relevantes y paginación.
+     */
+    public function ventasResumen(Request $request): JsonResponse
+    {
+        $currentUser = $request->user();
+        $userLevel = strtolower(trim($currentUser?->level ?? ''));
+        $isFreelancer = $userLevel === 'freelancer' || !empty($currentUser?->id_freelancer);
+        $isAliado = $userLevel === 'aliado' || !empty($currentUser?->id_aliado);
+        $isAsesor = $userLevel === 'asesor';
+        $canViewAll = in_array($userLevel, ['admin', 'administrador', 'lider', 'líder', 'operativo', 'administracion', 'administración', 'contabilidad', 'tarifas']);
+
+        $estadoFilter = strtolower(trim((string)$request->input('estado', 'todos'))); // todos | venta | cotizacion | nota_credito | anulada
+        $search = trim((string)$request->input('search', ''));
+        $sort = strtolower(trim((string)$request->input('sort', 'reciente_desc')));
+        $page = max(1, (int)$request->input('page', 1));
+        $perPage = min(50, max(5, (int)$request->input('per_page', 10)));
+
+        $applyScope = function ($q) use ($isFreelancer, $isAliado, $isAsesor, $canViewAll, $currentUser) {
+            if ($isFreelancer && $currentUser) {
+                $q->where('v.id_user', $currentUser->id);
+            } elseif ($isAliado && $currentUser) {
+                if (!empty($currentUser->id_aliado)) {
+                    $q->where(function ($sub) use ($currentUser) {
+                        $sub->where('u.id_aliado', $currentUser->id_aliado)
+                            ->orWhere('v.id_user', $currentUser->id);
+                    });
+                } else {
+                    $q->where('v.id_user', $currentUser->id);
+                }
+            } elseif (($isAsesor || !$canViewAll) && $currentUser) {
+                $q->where('v.id_user', $currentUser->id);
+            }
+        };
+
+        $baseQuery = DB::table('ventas as v')
+            ->leftJoin('user as u', 'v.id_user', '=', 'u.id');
+        $applyScope($baseQuery);
+
+        if ($request->filled('fecha_inicio') && $request->filled('fecha_fin')) {
+            $startDate = Carbon::parse($request->input('fecha_inicio'))->startOfDay()->toDateTimeString();
+            $endDate = Carbon::parse($request->input('fecha_fin'))->endOfDay()->toDateTimeString();
+            $baseQuery->whereBetween('v.fecha_creacion', [$startDate, $endDate]);
+        }
+
+        // Conteos globales por estado
+        $countsRow = (clone $baseQuery)->selectRaw("
+            COUNT(*) as total_fichas,
+            COUNT(CASE WHEN LOWER(TRIM(COALESCE(v.estado, ''))) IN ('venta', 'confirmada', 'confirmado') THEN 1 END) as ventas,
+            COUNT(CASE WHEN LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%cotiz%' THEN 1 END) as cotizaciones,
+            COUNT(CASE WHEN LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%nota%' OR LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%credito%' OR LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%crédito%' THEN 1 END) as notas_credito,
+            COUNT(CASE WHEN LOWER(TRIM(COALESCE(v.estado, ''))) NOT IN ('venta', 'confirmada', 'confirmado')
+                        AND LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%cotiz%'
+                        AND LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%nota%'
+                        AND LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%credito%'
+                        AND LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%crédito%' THEN 1 END) as anuladas
+        ")->first();
+
+        // Total abonado global en las fichas del alcance
+        $pagosGlobalQuery = DB::table('pago_venta as p')
+            ->join('ventas as v', 'p.id_venta', '=', 'v.id')
+            ->leftJoin('user as u', 'v.id_user', '=', 'u.id');
+        $applyScope($pagosGlobalQuery);
+        if ($request->filled('fecha_inicio') && $request->filled('fecha_fin')) {
+            $pagosGlobalQuery->whereBetween('v.fecha_creacion', [$startDate, $endDate]);
+        }
+        $totalAbonadoGlobal = (float) ($pagosGlobalQuery->selectRaw("
+            ROUND(SUM(
+                CASE 
+                    WHEN p.moneda_pago = 'EUR' THEN COALESCE(p.monto_original, p.monto_usd, 0)
+                    WHEN p.moneda_pago = 'USD' THEN COALESCE(p.monto_original, p.monto_usd, 0)
+                    ELSE COALESCE(p.monto_usd, 0)
+                END
+            ), 2) as total_abonado
+        ")->value('total_abonado') ?? 0);
+
+        // Query filtrada para el listado
+        $listQuery = DB::table('ventas as v')
+            ->leftJoin('persona_venta as pv', function ($join) {
+                $join->on('v.id', '=', 'pv.id_venta')
+                     ->where('pv.principal', '=', 1);
+            })
+            ->leftJoin('user as u', 'v.id_user', '=', 'u.id');
+        $applyScope($listQuery);
+
+        if ($request->filled('fecha_inicio') && $request->filled('fecha_fin')) {
+            $listQuery->whereBetween('v.fecha_creacion', [$startDate, $endDate]);
+        }
+
+        if ($estadoFilter === 'venta') {
+            $listQuery->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) IN ('venta', 'confirmada', 'confirmado')");
+        } elseif ($estadoFilter === 'cotizacion') {
+            $listQuery->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%cotiz%'");
+        } elseif ($estadoFilter === 'nota_credito') {
+            $listQuery->where(function ($q) {
+                $q->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%nota%'")
+                  ->orWhereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%credito%'")
+                  ->orWhereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) LIKE '%crédito%'");
+            });
+        } elseif ($estadoFilter === 'anulada') {
+            $listQuery->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) NOT IN ('venta', 'confirmada', 'confirmado')")
+                      ->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%cotiz%'")
+                      ->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%nota%'")
+                      ->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%credito%'")
+                      ->whereRaw("LOWER(TRIM(COALESCE(v.estado, ''))) NOT LIKE '%crédito%'");
+        }
+
+        if ($search !== '') {
+            $term = '%' . mb_strtolower($search) . '%';
+            $listQuery->where(function ($q) use ($term) {
+                $q->whereRaw("LOWER(COALESCE(v.numero_ficha, '')) LIKE ?", [$term])
+                  ->orWhereRaw("LOWER(CONCAT(TRIM(COALESCE(pv.nombres, '')), ' ', TRIM(COALESCE(pv.apellidos, '')))) LIKE ?", [$term])
+                  ->orWhereRaw("LOWER(CONCAT(TRIM(COALESCE(u.first_name, '')), ' ', TRIM(COALESCE(u.last_name, '')))) LIKE ?", [$term])
+                  ->orWhereRaw("LOWER(COALESCE(v.estado, '')) LIKE ?", [$term]);
+            });
+        }
+
+        $totalFiltered = (clone $listQuery)->count('v.id');
+        $lastPage = max(1, (int)ceil($totalFiltered / $perPage));
+        $safePage = min($page, $lastPage);
+        $offset = ($safePage - 1) * $perPage;
+
+        if ($sort === 'ficha_asc') {
+            $listQuery->orderBy('v.id');
+        } elseif ($sort === 'reciente_asc') {
+            $listQuery->orderBy('v.fecha_creacion')->orderBy('v.id');
+        } else {
+            $listQuery->orderByDesc('v.id');
+        }
+
+        $rows = $listQuery->select([
+            'v.id',
+            'v.numero_ficha',
+            'v.estado',
+            'v.tipo_pago',
+            'v.fecha_creacion',
+            'v.fecha_confirmacion',
+            'v.checkin',
+            'v.checkout',
+            'v.descuento_monto',
+            DB::raw("TRIM(CONCAT(COALESCE(pv.nombres, ''), ' ', COALESCE(pv.apellidos, ''))) as cliente_nombre"),
+            'pv.telefono as cliente_telefono',
+            DB::raw("TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) as asesor_nombre"),
+            'u.level as user_level',
+            'u.id_freelancer as user_id_freelancer',
+            'u.id_aliado as user_id_aliado',
+        ])
+        ->offset($offset)
+        ->limit($perPage)
+        ->get();
+
+        $fichasIds = $rows->pluck('id')->toArray();
+
+        $hotelesTotales = [];
+        $vuelosTotales = [];
+        $trasladosTotales = [];
+        $excursionesTotales = [];
+        $paquetesTotales = [];
+        $vehiculosTotales = [];
+        $ferriesTotales = [];
+        $otrosTotales = [];
+        $pagosPorFicha = [];
+        $serviciosPorFicha = [];
+
+        if (!empty($fichasIds)) {
+            $hotelesTotales = DB::table('hotel_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM((precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_adolescente * IFNULL(adolescente, 0) + precio_noche_nino * IF(IFNULL(ninos, 0) > IFNULL(ninos_gratis, 0), IFNULL(ninos, 0) - IFNULL(ninos_gratis, 0), 0)) * IF(IF(noches > 0, noches, 1) > IFNULL(noches_gratis, 0), IF(noches > 0, noches, 1) - IFNULL(noches_gratis, 0), 1)) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $vuelosTotales = DB::table('vuelo_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM(precio_adulto * IF(adultos > 0, adultos, 1) + precio_nino * IFNULL(ninos, 0) + precio_infante * IFNULL(infantes, 0)) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $trasladosTotales = DB::table('traslado_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM(precio_historico) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $excursionesTotales = DB::table('excursion_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM(precio_adulto * IF(adultos > 0, adultos, 1) + precio_nino * IFNULL(ninos, 0)) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $paquetesTotales = DB::table('paquete_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM(precio_adulto * IF(adultos > 0, adultos, 1) + precio_nino * IFNULL(ninos, 0)) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $vehiculosTotales = DB::table('vehiculo_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM(precio_unitario * IF(dias > 0, dias, 1)) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $ferriesTotales = DB::table('ferry_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM(precio_adulto * IF(adultos > 0, adultos, 1) + precio_nino * IFNULL(ninos, 0) + precio_vehiculo * IFNULL(vehiculos, 0)) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $otrosTotales = DB::table('otro_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw('SUM(precio) as total'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_venta')
+                ->get()
+                ->keyBy('id_venta');
+
+            $pagosPorFicha = DB::table('pago_venta')
+                ->whereIn('id_venta', $fichasIds)
+                ->select('id_venta', DB::raw("ROUND(SUM(CASE WHEN moneda_pago = 'EUR' THEN COALESCE(monto_original, monto_usd, 0) WHEN moneda_pago = 'USD' THEN COALESCE(monto_original, monto_usd, 0) ELSE COALESCE(monto_usd, 0) END), 2) as abonado"))
+                ->groupBy('id_venta')
+                ->pluck('abonado', 'id_venta');
+        }
+
+        $items = [];
+        foreach ($rows as $f) {
+            $fId = $f->id;
+            $rawTotal = (float)($hotelesTotales[$fId]->total ?? 0)
+                + (float)($vuelosTotales[$fId]->total ?? 0)
+                + (float)($trasladosTotales[$fId]->total ?? 0)
+                + (float)($excursionesTotales[$fId]->total ?? 0)
+                + (float)($paquetesTotales[$fId]->total ?? 0)
+                + (float)($vehiculosTotales[$fId]->total ?? 0)
+                + (float)($ferriesTotales[$fId]->total ?? 0)
+                + (float)($otrosTotales[$fId]->total ?? 0);
+
+            $totalUSD = max(0, round($rawTotal - (float)($f->descuento_monto ?? 0), 2));
+            $abonadoUSD = round((float)($pagosPorFicha[$fId] ?? 0), 2);
+            $pendienteUSD = max(0, round($totalUSD - $abonadoUSD, 2));
+
+            $servicios = [];
+            if (($hotelesTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Hoteles';
+            if (($vuelosTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Vuelos';
+            if (($trasladosTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Traslados';
+            if (($excursionesTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Excursiones';
+            if (($paquetesTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Paquetes';
+            if (($vehiculosTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Vehículos';
+            if (($ferriesTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Ferries';
+            if (($otrosTotales[$fId]->cnt ?? 0) > 0) $servicios[] = 'Otros';
+
+            $estRaw = strtolower(trim((string)$f->estado));
+            if (in_array($estRaw, ['venta', 'confirmada', 'confirmado'])) {
+                $cat = 'venta';
+                $label = 'Venta';
+            } elseif (str_contains($estRaw, 'cotiz')) {
+                $cat = 'cotizacion';
+                $label = 'Cotización';
+            } elseif (str_contains($estRaw, 'nota') || str_contains($estRaw, 'credito') || str_contains($estRaw, 'crédito')) {
+                $cat = 'nota_credito';
+                $label = 'Nota de Crédito';
+            } else {
+                $cat = 'anulada';
+                $label = !empty($f->estado) ? $f->estado : 'Anulada / Eliminada';
+            }
+
+            $scope = 'agencia';
+            if (strtolower((string)$f->user_level) === 'freelancer' || !empty($f->user_id_freelancer)) {
+                $scope = 'freelancer';
+            } elseif (!empty($f->user_id_aliado)) {
+                $scope = 'aliados';
+            }
+
+            $items[] = [
+                'id' => $f->id,
+                'numero_ficha' => $f->numero_ficha ?: (string)$f->id,
+                'estado_raw' => $f->estado,
+                'estado_categoria' => $cat,
+                'estado_label' => $label,
+                'tipo_pago' => $f->tipo_pago,
+                'cliente' => !empty($f->cliente_nombre) ? $f->cliente_nombre : 'Cliente General',
+                'cliente_telefono' => $f->cliente_telefono ?: '',
+                'asesor' => !empty($f->asesor_nombre) ? $f->asesor_nombre : 'Sistema',
+                'scope' => $scope,
+                'fecha_creacion' => !empty($f->fecha_creacion) ? Carbon::parse($f->fecha_creacion)->format('d/m/Y') : '',
+                'fecha_confirmacion' => !empty($f->fecha_confirmacion) ? Carbon::parse($f->fecha_confirmacion)->format('d/m/Y') : '',
+                'checkin' => !empty($f->checkin) ? Carbon::parse($f->checkin)->format('d/m/Y') : '',
+                'checkout' => !empty($f->checkout) ? Carbon::parse($f->checkout)->format('d/m/Y') : '',
+                'total_usd' => $totalUSD,
+                'abonado_usd' => $abonadoUSD,
+                'pendiente_usd' => $pendienteUSD,
+                'servicios' => $servicios,
+            ];
+        }
+
+        $totalFichas = (int)($countsRow->total_fichas ?? 0);
+        $ventasCount = (int)($countsRow->ventas ?? 0);
+        $cotizCount = (int)($countsRow->cotizaciones ?? 0);
+        $ncCount = (int)($countsRow->notas_credito ?? 0);
+        $anuladasCount = (int)($countsRow->anuladas ?? 0);
+        $tasaConversion = $totalFichas > 0 ? round(($ventasCount / $totalFichas) * 100, 1) : 0;
+
+        return response()->json([
+            'success' => true,
+            'summary' => [
+                'total_fichas' => $totalFichas,
+                'ventas' => $ventasCount,
+                'cotizaciones' => $cotizCount,
+                'notas_credito' => $ncCount,
+                'anuladas' => $anuladasCount,
+                'total_abonado' => round($totalAbonadoGlobal, 2),
+                'tasa_conversion' => $tasaConversion,
+            ],
+            'data' => $items,
+            'meta' => [
+                'current_page' => $safePage,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'last_page' => $lastPage,
+            ],
+        ]);
+    }
 }

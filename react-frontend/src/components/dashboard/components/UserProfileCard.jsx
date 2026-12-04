@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { showToast } from '../../../utils/toast';
 
-export default function UserProfileCard({ user, onUserChange }) {
+export default function UserProfileCard({ user, onUserChange, variant = 'horizontal', compact = false }) {
   const [accounts, setAccounts] = useState([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -75,30 +75,37 @@ export default function UserProfileCard({ user, onUserChange }) {
     }
   };
 
+  const isVertical = variant === 'vertical';
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: compact ? '6px' : '10px', height: isVertical ? '100%' : 'auto' }}>
       <div 
         className="dash-card" 
         style={{ 
-          padding: '14px 22px', 
+          padding: isVertical ? (compact ? '12px 18px' : '18px 20px') : '14px 22px', 
           display: 'flex', 
+          flexDirection: isVertical ? 'column' : 'row',
           alignItems: 'center', 
-          gap: '16px',
-          minWidth: '220px',
+          justifyContent: isVertical ? 'center' : 'flex-start',
+          textAlign: isVertical ? 'center' : 'left',
+          gap: isVertical ? (compact ? '8px' : '12px') : '16px',
+          minWidth: isVertical ? '185px' : '220px',
+          width: isVertical ? '100%' : 'auto',
+          flex: isVertical ? 1 : 'none',
           opacity: switching ? 0.7 : 1,
           transition: 'opacity 0.2s ease'
         }}
       >
         {/* Avatar Orb */}
-        <div className="dash-avatar-orb">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <div className="dash-avatar-orb" style={isVertical ? { width: compact ? '52px' : '64px', height: compact ? '52px' : '64px' } : undefined}>
+          <svg width={isVertical ? (compact ? "26" : "32") : "34"} height={isVertical ? (compact ? "26" : "32") : "34"} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
             <circle cx="12" cy="7" r="4" />
           </svg>
         </div>
 
         {/* User Info */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: isVertical ? 'center' : 'flex-start' }}>
           <span style={{ fontSize: '1.15rem', fontWeight: '700', color: '#ffffff', letterSpacing: '0.2px' }}>
             {roleName}
           </span>
