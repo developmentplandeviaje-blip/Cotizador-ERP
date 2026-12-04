@@ -1,4 +1,5 @@
 ﻿import React, { useState, useMemo } from 'react';
+import { calculateHotelTotals } from '../../../utils/quotePricing';
 import cotizacionFondoP1 from '../../../assets/cotizacion_fondo.jpg';
 import cotizacionFondoP2 from '../../../assets/cotizacion_fondo_pagina2.jpg';
 import ventaFondoMembrete from '../../../assets/ventas-plantillas.png';
@@ -29,47 +30,25 @@ function InformeCotizacionRapidaModalContent({
   tasaReferencialVES = 62.50,
   onVerRegistro,
 }) {
-  const estadoNorm = (cotizacion?.estado || '').trim().toLowerCase();
-  const isVentaConfirmada =
-    ['confirmada', 'venta', 'confirmado'].includes(estadoNorm) ||
-    (!estadoNorm && tipoInforme === 'venta');
-
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('todas'); // 'todas' | '1' | '2'
   const [forceGroupedView, setForceGroupedView] = useState('auto'); // 'auto' | 'grouped' | 'ungrouped'
   const [forcePageLocation, setForcePageLocation] = useState('auto'); // 'auto' | 'p1' | 'p2'
-  const [currentView, setCurrentView] = useState(isVentaConfirmada && tipoInforme === 'venta' ? 'venta' : 'cotizacion');
-  const [incluirCashea, setIncluirCashea] = useState(false);
+  const [currentView, setCurrentView] = useState(tipoInforme || 'cotizacion');
 
-  const esModoVenta = isVentaConfirmada && currentView === 'venta';
+  const esModoVenta = currentView === 'venta';
 
   // =========================================================================
   // NORMALIZACIÓN DE DATOS GENERALES
   // =========================================================================
 
-  // Helper seguro para extraer texto de cualquier campo (siempre garantiza devolver string)
+  // Helper seguro para extraer texto de cualquier campo que pueda ser string, número u objeto
   const getSafeString = (val, fallback = '') => {
-    if (val === null || val === undefined) return fallback;
-    if (typeof val === 'string') return val.trim() ? val : fallback;
+    if (!val && val !== 0) return fallback;
+    if (typeof val === 'string') return val;
     if (typeof val === 'number') return String(val);
     if (typeof val === 'object') {
-      const candidates = [
-        val.nombre,
-        val.nombre_publico,
-        val.tipo_excursion,
-        val.paquete,
-        val.habitacion,
-        val.ubicacion,
-        val.vehiculo,
-        val.name,
-        val.titulo,
-        val.descripcion,
-      ];
-      for (const c of candidates) {
-        if (typeof c === 'string' && c.trim()) return c;
-        if (typeof c === 'number') return String(c);
-      }
-      return fallback;
+      return val.nombre || val.nombre_publico || val.tipo_excursion || val.paquete || val.habitacion || val.ubicacion || val.vehiculo || val.name || val.titulo || val.descripcion || fallback;
     }
     return fallback;
   };
@@ -198,7 +177,11 @@ function InformeCotizacionRapidaModalContent({
   if (items.length === 0) {
     if (Array.isArray(cotizacion.hoteles)) {
       cotizacion.hoteles.forEach((h) => {
-        const monto = (h.precio_noche_adulto * (h.adultos || 1) + (h.precio_noche_nino || 0) * (h.ninos || 0)) * (h.noches || 1);
+        const { precio: monto } = calculateHotelTotals({
+          ...h,
+          adultos: h.adultos || 1,
+          noches: h.noches || 1,
+        });
         items.push({
           uid: h.uid || `hotel_${h.id || Math.random()}`,
           tipo: 'hotel',
@@ -314,7 +297,13 @@ function InformeCotizacionRapidaModalContent({
         const adl = h.adultos ?? paxAdultos;
         const chd = h.ninos ?? paxNinos;
         const inf = h.infantes ?? paxInfantes;
-        const total = Number(h.total || ((h.precio_noche_adulto * adl + (h.precio_noche_nino || 0) * chd) * (h.noches || 1)) || 0);
+        const { precio: calcTotal } = calculateHotelTotals({
+          ...h,
+          adultos: adl,
+          ninos: chd,
+          noches: h.noches || 1,
+        });
+        const total = Number(h.total || calcTotal || 0);
         
         const hotelNombre = getSafeString(h.hotel, getSafeString(h.nombre, 'Hotel Seleccionado'));
         const habitacionNombre = getSafeString(h.habitacion?.habitacion || h.tipo_habitacion || h.habitacion, 'Estándar');
@@ -340,7 +329,7 @@ function InformeCotizacionRapidaModalContent({
           habitacionDetalle: `${getSafeString(h.detalle, 'Estándar')} / ${checkinStr.replace(/\//g, '-')} / ${checkoutStr.replace(/\//g, '-')}`,
           noches: h.data?.noches || h.noches || 1,
           paxStr: `${paxAdultos}/${paxNinos < 10 ? '0' + paxNinos : paxNinos}`,
-          ninoGratis: false,
+          ninoGratis: Boolean(h.data?.ninos_gratis > 0 || h.ninos_gratis > 0 || h.es_nino_gratis),
           precioAdulto: Number(h.precio || 0),
           precioNino: null,
           totalUSD: Number(h.precio || 0),
@@ -1000,43 +989,41 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
               N° {numeroFicha}
             </span>
 
-            {/* Selector de Modo Venta vs Cotización (Solo disponible cuando la ficha ya es Venta confirmada) */}
-            {isVentaConfirmada && (
-              <div style={{ display: 'flex', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', padding: '2px', marginLeft: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => setCurrentView('cotizacion')}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: currentView === 'cotizacion' ? '#021175' : 'transparent',
-                    color: '#FFFFFF',
-                    fontSize: '0.75rem',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Cotización
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentView('venta')}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: currentView === 'venta' ? '#F26522' : 'transparent',
-                    color: '#FFFFFF',
-                    fontSize: '0.75rem',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Venta
-                </button>
-              </div>
-            )}
+            {/* Selector de Modo Venta vs Cotización */}
+            <div style={{ display: 'flex', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', padding: '2px', marginLeft: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setCurrentView('cotizacion')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  background: currentView === 'cotizacion' ? '#021175' : 'transparent',
+                  color: '#FFFFFF',
+                  fontSize: '0.75rem',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                }}
+              >
+                Cotización
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentView('venta')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  background: currentView === 'venta' ? '#F26522' : 'transparent',
+                  color: '#FFFFFF',
+                  fontSize: '0.75rem',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                }}
+              >
+                Venta
+              </button>
+            </div>
           </div>
 
           {/* Lado Derecho: Acciones (Imprimir, WhatsApp, Cerrar) */}
@@ -1136,53 +1123,7 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
               </>
             )}
 
-            {/* Selector Sin Cashea / Con Cashea (Exclusivo en modo Informe de Venta) */}
-            {esModoVenta && (
-              <div
-                style={{
-                  display: 'flex',
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  borderRadius: '8px',
-                  padding: '2px',
-                }}
-                title="Seleccionar si el informe incluye la etiqueta CASHEA"
-              >
-                <button
-                  type="button"
-                  onClick={() => setIncluirCashea(false)}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: !incluirCashea ? '#021175' : 'transparent',
-                    color: '#FFFFFF',
-                    fontSize: '0.75rem',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Sin Cashea
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIncluirCashea(true)}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: incluirCashea ? '#F26522' : 'transparent',
-                    color: '#FFFFFF',
-                    fontSize: '0.75rem',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Con Cashea
-                </button>
-              </div>
-            )}
-
-            {/* Botón único Imprimir / PDF (Usa Imprimir.svg) */}
+            {/* Botón Imprimir / PDF (Usa Imprimir.svg) */}
             <button
               type="button"
               onClick={handlePrint}
@@ -1326,7 +1267,7 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
                 <div
                   style={{
                     position: 'absolute',
-                    top: '116px',
+                    top: '106px',
                     left: 0,
                     right: 0,
                     display: 'flex',
@@ -1337,7 +1278,7 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
                   <span
                     style={{
                       color: '#00206D',
-                      fontSize: '23px',
+                      fontSize: '26px',
                       fontWeight: '800',
                       letterSpacing: '3px',
                       textTransform: 'uppercase',
@@ -1352,31 +1293,12 @@ ${!isGroupedMode ? `*TOTAL A PAGAR: $${formatCurrency(totalGeneralUSD)} USD*\n` 
                       color: '#00206D',
                       fontSize: '13.5px',
                       fontWeight: '700',
-                      marginTop: '4px',
+                      marginTop: '7px',
                     }}
                   >
                     Asesor: {asesorNombre}
                   </div>
                 </div>
-
-                {/* Etiqueta CASHEA (Opcional, esquina superior derecha sobre N. de Ficha) */}
-                {incluirCashea && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '124px',
-                      right: '42px',
-                      color: '#000000',
-                      fontSize: '26px',
-                      fontWeight: '800',
-                      letterSpacing: '0.6px',
-                      textTransform: 'uppercase',
-                      lineHeight: 1,
-                    }}
-                  >
-                    CASHEA
-                  </div>
-                )}
 
                 {/* Contenido Principal de la Venta */}
                 <div

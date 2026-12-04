@@ -290,9 +290,9 @@ class CotizacionService
                         'precio_noche_adolescente_descuento' => $hotelData['precio_noche_adolescente_descuento'] ?? 0,
                         'precio_noche_nino_descuento' => $hotelData['precio_noche_nino_descuento'] ?? 0,
                         'total_descuento' => $hotelData['total_descuento'] ?? 0,
-                        'ninos_gratis' => $hotelData['ninos_gratis'] ?? 0,
-                        'noches_gratis' => $hotelData['noches_gratis'] ?? 0,
-                        'promocion' => $hotelData['promocion'] ?? 0,
+                        'ninos_gratis' => max(0, (int)($hotelData['ninos_gratis'] ?? 0)),
+                        'noches_gratis' => max(0, (int)($hotelData['noches_gratis'] ?? 0)),
+                        'promocion' => !empty($hotelData['promocion']) ? 1 : 0,
                     ]);
                 }
             }
@@ -622,9 +622,15 @@ class CotizacionService
                     $user->level === 'Freelancer' || !empty($user->id_freelancer)
                 );
                 $moneda = !empty($h->moneda) && $h->moneda !== 'USD' ? $h->moneda : ($h->habitacion?->tarifas?->first()?->moneda ?? $h->moneda ?? 'USD');
+                $nochesH = max(1, (int)$hotelData['noches']);
+                $ninosH = (int)($hotelData['ninos'] ?? 0);
+                $ninosGratisH = max(0, (int)($hotelData['ninos_gratis'] ?? 0));
+                $nochesGratisH = max(0, (int)($hotelData['noches_gratis'] ?? 0));
+                $ninosCobrablesH = max(0, $ninosH - $ninosGratisH);
+                $nochesCobrablesH = max(1, $nochesH - $nochesGratisH);
                 $monto = ($hotelData['precio_noche_adulto'] * max(1, (int)$hotelData['adultos'])
                     + $hotelData['precio_noche_adolescente'] * (int)($hotelData['adolescente'] ?? 0)
-                    + $hotelData['precio_noche_nino'] * (int)($hotelData['ninos'] ?? 0)) * max(1, (int)$hotelData['noches']);
+                    + $hotelData['precio_noche_nino'] * $ninosCobrablesH) * $nochesCobrablesH;
                 $totalUSD += $monto;
                 $items[] = [
                     'tipo' => 'hotel',

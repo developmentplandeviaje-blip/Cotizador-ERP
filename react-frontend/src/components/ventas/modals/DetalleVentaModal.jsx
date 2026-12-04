@@ -59,9 +59,26 @@ export default function DetalleVentaModal({ isOpen, onClose, venta, onRegistrarP
           </div>
 
           <div>
-            <span style={{ fontSize: '0.75rem', color: '#94A3B8', textTransform: 'uppercase' }}>Vendedor / Asesor</span>
-            <div style={{ fontWeight: '700', color: '#FFFFFF', fontSize: '0.95rem', marginTop: '2px' }}>
-              {asesor.name || 'Asesor'}
+            <span style={{ fontSize: '0.75rem', color: '#94A3B8', textTransform: 'uppercase' }}>Creado por / Asesor</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
+              <span style={{ fontWeight: '700', color: '#FFFFFF', fontSize: '0.95rem' }}>
+                {asesor.name || 'Asesor'}
+              </span>
+              {asesor.level && (
+                <span
+                  style={{
+                    fontSize: '0.7rem',
+                    fontWeight: '700',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: 'rgba(37, 99, 235, 0.22)',
+                    color: '#93C5FD',
+                    border: '1px solid rgba(37, 99, 235, 0.45)',
+                  }}
+                >
+                  {asesor.level}
+                </span>
+              )}
             </div>
             <div style={{ fontSize: '0.8rem', color: '#CBD5E1' }}>
               {asesor.email || 'N/A'}

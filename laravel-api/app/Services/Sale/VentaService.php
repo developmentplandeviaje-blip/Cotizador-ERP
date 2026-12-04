@@ -184,7 +184,7 @@ class VentaService
         // Agregaciones SQL directas de alta eficiencia para evitar saturación de memoria
         $hotelesSum = DB::table('hotel_venta')
             ->whereIn('id_venta', $ventaIds)
-            ->select('id_venta', DB::raw('SUM((precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_adolescente * IFNULL(adolescente, 0) + precio_noche_nino * IFNULL(ninos, 0)) * IF(noches > 0, noches, 1)) as total'))
+            ->select('id_venta', DB::raw('SUM((precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_adolescente * IFNULL(adolescente, 0) + precio_noche_nino * IF(IFNULL(ninos, 0) > IFNULL(ninos_gratis, 0), IFNULL(ninos, 0) - IFNULL(ninos_gratis, 0), 0)) * IF(IF(noches > 0, noches, 1) > IFNULL(noches_gratis, 0), IF(noches > 0, noches, 1) - IFNULL(noches_gratis, 0), 1)) as total'))
             ->groupBy('id_venta')
             ->pluck('total', 'id_venta');
 
@@ -449,12 +449,27 @@ class VentaService
             $adultosH = max(1, (int)$hotelData['adultos']);
             $adolH = (int)($hotelData['adolescente'] ?? 0);
             $ninosH = (int)($hotelData['ninos'] ?? 0);
+            $ninosGratisH = max(0, (int)($hotelData['ninos_gratis'] ?? 0));
+            $nochesGratisH = max(0, (int)($hotelData['noches_gratis'] ?? 0));
+            $ninosCobrablesH = max(0, $ninosH - $ninosGratisH);
+            $ninosGratisAplicadosH = max(0, $ninosH - $ninosCobrablesH);
+            $nochesCobrablesH = max(1, $nochesH - $nochesGratisH);
+            $nochesGratisAplicadasH = max(0, $nochesH - $nochesCobrablesH);
+
             $monto = ($hotelData['precio_noche_adulto'] * $adultosH
                 + $hotelData['precio_noche_adolescente'] * $adolH
-                + $hotelData['precio_noche_nino'] * $ninosH) * $nochesH;
+                + $hotelData['precio_noche_nino'] * $ninosCobrablesH) * $nochesCobrablesH;
             $totalUSD += $monto;
             $nombreHab = $h->habitacion?->habitacion ?? $h->tipo_habitacion ?? 'Estándar';
-            $detalleHotel = "{$nochesH} noches • {$diasH} días • {$adultosH} adultos" . ($adolH > 0 ? ", {$adolH} adol" : '') . ", {$ninosH} niños";
+            $promoParts = [];
+            if ($ninosGratisAplicadosH > 0) {
+                $promoParts[] = $ninosGratisAplicadosH . ' ' . ($ninosGratisAplicadosH === 1 ? 'niño gratis' : 'niños gratis');
+            }
+            if ($nochesGratisAplicadasH > 0) {
+                $promoParts[] = $nochesGratisAplicadasH . ' ' . ($nochesGratisAplicadasH === 1 ? 'noche gratis' : 'noches gratis');
+            }
+            $promoSuffix = !empty($promoParts) ? ' • Promo: ' . implode(' • ', $promoParts) : '';
+            $detalleHotel = "{$nochesH} noches • {$diasH} días • {$adultosH} adultos" . ($adolH > 0 ? ", {$adolH} adol" : '') . ", {$ninosH} niños{$promoSuffix}";
             $items[] = [
                 'uid' => 'hotel_' . $h->id,
                 'id' => $h->id,
@@ -466,13 +481,16 @@ class VentaService
                 'costo' => $hideCosts ? null : (
                     (float)($hotelData['costo_noche_adulto'] ?? 0) * $adultosH
                     + (float)($hotelData['costo_noche_adolescente'] ?? 0) * $adolH
-                    + (float)($hotelData['costo_noche_nino'] ?? 0) * $ninosH
-                ) * $nochesH,
+                    + (float)($hotelData['costo_noche_nino'] ?? 0) * $ninosCobrablesH
+                ) * $nochesCobrablesH,
                 'data' => array_merge($hotelData, [
                     'id' => $h->id,
                     'id_ubicacion' => $h->hotel?->id_ubicacion,
                     'tipo_habitacion' => $h->habitacion?->habitacion ?? $h->tipo_habitacion ?? 'Estándar',
                     'moneda' => $moneda,
+                    'ninos_gratis' => $ninosGratisH,
+                    'noches_gratis' => $nochesGratisH,
+                    'promocion' => (int)($hotelData['promocion'] ?? 0),
                     'fecha_checkin' => $h->fecha_checkin ? substr($h->fecha_checkin, 0, 10) : null,
                     'fecha_checkout' => $h->fecha_checkout ? substr($h->fecha_checkout, 0, 10) : null,
                 ])
@@ -1230,6 +1248,9 @@ class VentaService
                             'fecha_checkout' => $hotelCheckout,
                             'estado' => 'Pendiente',
                             'fecha_limite' => $hotelData['fecha_limite'] ?? now()->addDays(2)->toDateTimeString(),
+                            'ninos_gratis' => max(0, (int)($hotelData['ninos_gratis'] ?? 0)),
+                            'noches_gratis' => max(0, (int)($hotelData['noches_gratis'] ?? 0)),
+                            'promocion' => !empty($hotelData['promocion']) ? 1 : 0,
                         ]);
                     }
                 }
@@ -1337,21 +1358,14 @@ class VentaService
                         FerryVenta::create([
                             'id_venta' => $venta->id,
                             'ruta' => $f['ruta'] ?? '',
-                            'clase' => $f['clase'] ?? '',
                             'itinerario' => $f['itinerario'] ?? '',
                             'fecha_salida' => $this->normalizarDatetimeParaDb($f['fecha_salida'] ?? null, null),
                             'fecha_retorno' => $this->normalizarDatetimeParaDb($f['fecha_retorno'] ?? null, null),
                             'adultos' => $f['adultos'] ?? 0,
                             'ninos' => $f['ninos'] ?? 0,
-                            'infantes' => $f['infantes'] ?? 0,
                             'vehiculos' => $f['vehiculos'] ?? 0,
-                            'costo_adulto' => $f['costo_adulto'] ?? 0,
-                            'costo_nino' => $f['costo_nino'] ?? 0,
-                            'costo_infante' => $f['costo_infante'] ?? 0,
-                            'costo_vehiculo' => $f['costo_vehiculo'] ?? 0,
                             'precio_adulto' => $f['precio_adulto'] ?? 0,
                             'precio_nino' => $f['precio_nino'] ?? 0,
-                            'precio_infante' => $f['precio_infante'] ?? 0,
                             'precio_vehiculo' => $f['precio_vehiculo'] ?? 0,
                         ]);
                     }

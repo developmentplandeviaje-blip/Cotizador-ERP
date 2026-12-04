@@ -20,6 +20,9 @@ import Metodosdepago from '../../assets/Metodosdepago.svg';
 import usuarios from '../../assets/Usuario.svg';
 import cerrarsesion from '../../assets/Cerrarsesion.svg';
 import dashboard from '../../assets/home.svg';
+import perfilIcon from '../../assets/Perfil.png';
+import copiarIcon from '../../assets/copiar.png';
+import ajustesIcon from '../../assets/ajustes.png';
 
 
 export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
@@ -82,7 +85,10 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
 
   const handleCopyDailyCode = (e) => {
     e?.stopPropagation();
-    if (!dailyCodeData?.codigo) return;
+    if (!dailyCodeData?.codigo) {
+      showToast('El código del día aún no está disponible.', 'warning');
+      return;
+    }
     navigator.clipboard.writeText(dailyCodeData.codigo);
     setCopiedDailyCode(true);
     showToast(`Código copiado al portapapeles: ${dailyCodeData.codigo}`, 'success');
@@ -94,6 +100,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
     reportes: Boolean(activeRoute?.startsWith('reportes')),
     servicios: Boolean(activeRoute?.startsWith('servicios')),
     usuarios: Boolean(activeRoute?.startsWith('usuarios')),
+    perfil: Boolean(activeRoute?.startsWith('perfil')),
   });
 
   useEffect(() => {
@@ -105,6 +112,8 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
       setOpenMenus(prev => ({ ...prev, reportes: true }));
     } else if (activeRoute?.startsWith('usuarios')) {
       setOpenMenus(prev => ({ ...prev, usuarios: true }));
+    } else if (activeRoute?.startsWith('perfil')) {
+      setOpenMenus(prev => ({ ...prev, perfil: true }));
     }
   }, [activeRoute]);
 
@@ -118,6 +127,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
           reportes: menuKey === 'reportes',
           servicios: menuKey === 'servicios',
           usuarios: menuKey === 'usuarios',
+          perfil: menuKey === 'perfil',
         };
       } else {
         // Just close the current one
@@ -724,115 +734,109 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
 
       </nav>
 
-      {/* Widget Código Diario (Solo para Administradores / Líderes) */}
-      {isAdminOrLeader && dailyCodeData && !isCollapsed && (
-        <div
-          style={{
-            margin: '12px 14px 4px 14px',
-            padding: '10px 12px',
-            borderRadius: '12px',
-            background: 'rgba(11, 209, 245, 0.1)',
-            border: '1px solid rgba(11, 204, 245, 0.41)',
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-            <span style={{ fontSize: '0.72rem', color: 'rgb(77 213 252)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              Código del Día
-            </span>
-            <span style={{ fontSize: '0.65rem', color: '#CBD5E1', opacity: 0.85 }}>
-              24h
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <span
-              style={{
-                fontSize: '0.95rem',
-                fontWeight: 800,
-                color: '#FFFFFF',
-                letterSpacing: '1px',
-                fontFamily: 'monospace',
-                background: 'rgb(44, 113, 191, 0.35)',
-                padding: '4px 8px',
-                borderRadius: '6px',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-              }}
-              title="Código de autorización diario para desbloquear ventas"
-            >
-              {dailyCodeData.codigo}
-            </span>
+      {/* Bottom Perfil & Submenu */}
+      <div
+        style={{
+          padding: isCollapsed ? '0 10px' : '0 16px',
+          marginTop: 'auto',
+          paddingTop: '16px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: isCollapsed ? 'center' : 'stretch',
+        }}
+      >
+        {openMenus.perfil && (
+          <div
+            className="submenu-container"
+            style={{
+              ...submenuContainerStyle,
+              marginTop: 0,
+              marginBottom: '8px',
+            }}
+          >
+            {isAdminOrLeader && (
+              <button
+                type="button"
+                className="liquid-glass-sub-btn"
+                title={
+                  dailyCodeData?.codigo
+                    ? `Copiar código del día: ${dailyCodeData.codigo}`
+                    : 'Copiar código del día'
+                }
+                onClick={handleCopyDailyCode}
+                style={{
+                  ...subnavButtonStyle,
+                  color: copiedDailyCode ? '#10B981' : '#FFFFFF',
+                }}
+              >
+                <img
+                  src={copiarIcon}
+                  alt="Copiar código"
+                  style={{ width: '20px', height: '20px', objectFit: 'contain' }}
+                />
+                <span className="nav-text">
+                  {copiedDailyCode ? '¡Código copiado!' : 'Copiar código'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={handleCopyDailyCode}
+              className={`liquid-glass-sub-btn ${isRouteActive('perfil_ajustes') ? 'active-route' : ''}`}
+              title={isCollapsed ? 'Ajustes' : undefined}
+              onClick={() => onNavigate('perfil_ajustes')}
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '5px 10px',
-                borderRadius: '6px',
-                border: '1px solid #2563eb',
-                background: copiedDailyCode ? '#10B981' : 'linear-gradient(135deg, rgb(11, 88, 245), rgb(6, 61, 217))',
-                color: '#FFFFFF',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                ...subnavButtonStyle,
+                color: isRouteActive('perfil_ajustes') ? '#E87217' : '#FFFFFF',
               }}
-              title="Copiar código para compartirlo"
             >
-              {copiedDailyCode ? 'Copiado' : 'Copiar'}
+              <img
+                src={ajustesIcon}
+                alt="Ajustes"
+                style={{ width: '20px', height: '20px', objectFit: 'contain' }}
+              />
+              <span className="nav-text">Ajustes</span>
+            </button>
+
+            <button
+              type="button"
+              className="liquid-glass-sub-btn"
+              title={isCollapsed ? 'Cerrar Sesión' : undefined}
+              onClick={onLogout}
+              style={{
+                ...subnavButtonStyle,
+                color: '#FFFFFF',
+              }}
+            >
+              <img
+                src={cerrarsesion}
+                alt="Cerrar Sesión"
+                style={{ width: '20px', height: '20px', objectFit: 'contain' }}
+              />
+              <span className="nav-text">Cerrar Sesión</span>
             </button>
           </div>
-          <div style={{ fontSize: '0.65rem', color: '#94A3B8', marginTop: '6px' }}>
-            Cambia cada 24h a medianoche.
-          </div>
-        </div>
-      )}
+        )}
 
-      {/* Versión compacta para Sidebar Colapsado */}
-      {isAdminOrLeader && dailyCodeData && isCollapsed && (
-        <div style={{ padding: '0 8px', margin: '8px 0', textAlign: 'center' }}>
-          <button
-            type="button"
-            onClick={handleCopyDailyCode}
-            style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '10px',
-              border: '1px solid rgba(11, 204, 245, 0.3)',
-              background: '#0bd1f51a',
-              color: '#FCD34D',
-              fontSize: '1.2rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              margin: '0 auto',
-            }}
-            title={`Código del Día: ${dailyCodeData.codigo} (Haga clic para copiar)`}
-          >
-          </button>
-        </div>
-      )}
-
-      {/* Bottom Logout */}
-      <div style={{ padding: '0 16px', marginTop: 'auto', paddingTop: '20px' }}>
         <button
-          className="liquid-glass-btn"
-          title={isCollapsed ? 'Cerrar Sesión' : undefined} onClick={onLogout}
+          type="button"
+          className={`liquid-glass-btn ${isParentActive('perfil') || openMenus.perfil ? 'active-parent' : ''}`}
+          title={isCollapsed ? 'Perfil' : undefined}
+          onClick={() => toggleMenu('perfil')}
           style={{
             ...navButtonStyle,
-            color: '#FFFFFF',
-            opacity: 0.9,
+            color: isParentActive('perfil') ? '#E87217' : '#FFFFFF',
+            opacity: 0.95,
           }}
         >
           <img
-            src={cerrarsesion}
+            src={perfilIcon}
+            alt="Perfil"
             style={{ width: '25px', height: '25px', objectFit: 'contain' }}
           />
-          <span className="nav-text" style={{ fontWeight: '500' }}>Cerrar Sesión</span>
+          <span className="nav-text" style={{ fontWeight: isParentActive('perfil') ? '700' : '500' }}>
+            Perfil
+          </span>
         </button>
       </div>
 

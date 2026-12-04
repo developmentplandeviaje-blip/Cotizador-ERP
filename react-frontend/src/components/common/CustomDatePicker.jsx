@@ -43,6 +43,7 @@ export default function CustomDatePicker({
   const popoverRef = useRef(null);
   const monthDropdownRef = useRef(null);
   const yearDropdownRef = useRef(null);
+  const dateInputRef = useRef(null);
   const hourInputRef = useRef(null);
   const minuteInputRef = useRef(null);
 
@@ -262,6 +263,10 @@ export default function CustomDatePicker({
     if (isDateTime) {
       // En modo fecha y hora, guardar en borrador hasta que el usuario presione "Aplicar"
       setDraftDate({ year: targetYear, month: targetMonth, day: dayObj.day });
+      const dStr = String(dayObj.day).padStart(2, '0');
+      const mStr = String(targetMonth + 1).padStart(2, '0');
+      const yStr = String(targetYear).padStart(4, '0');
+      setInputText(`${dStr}/${mStr}/${yStr}`);
     } else {
       emitChange(targetYear, targetMonth, dayObj.day);
       setIsOpen(false);
@@ -614,22 +619,141 @@ export default function CustomDatePicker({
     return list;
   }, [today]);
 
-  // Text displayed on the input
-  const displayText = useMemo(() => {
+  // Formatted date part (dd/mm/aaaa) and optional time part (hh:mm AM/PM)
+  const dateDisplayText = useMemo(() => {
     if (!parsedValue) return '';
     const dStr = String(parsedValue.day).padStart(2, '0');
     const mStr = String(parsedValue.month + 1).padStart(2, '0');
-    const yStr = parsedValue.year;
-    if (isDateTime && parsedValue.hasTime) {
-      let h12 = parsedValue.hour % 12;
-      if (h12 === 0) h12 = 12;
-      const hStr = String(h12).padStart(2, '0');
-      const minStr = String(parsedValue.minute).padStart(2, '0');
-      const p = parsedValue.hour >= 12 ? 'PM' : 'AM';
-      return `${dStr}/${mStr}/${yStr} ${hStr}:${minStr} ${p}`;
-    }
+    const yStr = String(parsedValue.year).padStart(4, '0');
     return `${dStr}/${mStr}/${yStr}`;
+  }, [parsedValue]);
+
+  const timeDisplayText = useMemo(() => {
+    if (!isDateTime || !parsedValue || !parsedValue.hasTime) return '';
+    let h12 = parsedValue.hour % 12;
+    if (h12 === 0) h12 = 12;
+    const hStr = String(h12).padStart(2, '0');
+    const minStr = String(parsedValue.minute).padStart(2, '0');
+    const p = parsedValue.hour >= 12 ? 'PM' : 'AM';
+    return `${hStr}:${minStr} ${p}`;
   }, [parsedValue, isDateTime]);
+
+  // Editable text state for direct keyboard typing (dd/mm/aaaa)
+  const [inputText, setInputText] = useState(() => dateDisplayText);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+
+  // Keep input text synced when value changes externally (e.g., calendar selection, clear, parent update)
+  useEffect(() => {
+    setInputText(dateDisplayText);
+  }, [dateDisplayText]);
+
+  const parseCompleteDDMMYYYY = (str) => {
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str);
+    if (!match) return null;
+    const day = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10);
+    const year = parseInt(match[3], 10);
+    if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+      return null;
+    }
+    const testDate = new Date(year, month - 1, day);
+    if (
+      testDate.getFullYear() !== year ||
+      testDate.getMonth() !== month - 1 ||
+      testDate.getDate() !== day
+    ) {
+      return null;
+    }
+    return { year, month: month - 1, day };
+  };
+
+  const handleDateInputChange = (e) => {
+    if (disabled) return;
+    const raw = e.target.value;
+    const isDeleting = raw.length < inputText.length;
+
+    if (raw.trim() === '') {
+      setInputText('');
+      setDraftDate(null);
+      if (onChange) {
+        onChange({ target: { value: '', name: name || '', id: id || '' } });
+      }
+      return;
+    }
+
+    let formatted = '';
+
+    // Permitir atajo si el usuario escribe "/" tras 1 dígito (ej. "4/" -> "04/", "04/5/" -> "04/05/")
+    if (!isDeleting && raw.endsWith('/')) {
+      const slashParts = raw.split('/').map(p => p.replace(/\D/g, ''));
+      if (slashParts.length === 2 && slashParts[0].length === 1) {
+        formatted = `0${slashParts[0]}/`;
+      } else if (slashParts.length === 3 && slashParts[0].length >= 1 && slashParts[1].length === 1) {
+        formatted = `${slashParts[0].padStart(2, '0').slice(0, 2)}/0${slashParts[1]}/`;
+      }
+    }
+
+    if (!formatted) {
+      const digits = raw.replace(/\D/g, '').slice(0, 8);
+      if (isDeleting) {
+        if (digits.length <= 2) {
+          formatted = digits;
+        } else if (digits.length <= 4) {
+          formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+        } else {
+          formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+        }
+      } else {
+        if (digits.length === 0) {
+          formatted = '';
+        } else if (digits.length === 1) {
+          formatted = digits;
+        } else if (digits.length === 2) {
+          formatted = `${digits}/`;
+        } else if (digits.length === 3) {
+          formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+        } else if (digits.length === 4) {
+          formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/`;
+        } else {
+          formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+        }
+      }
+    }
+
+    setInputText(formatted);
+
+    // Si completó dd/mm/aaaa válido, sincronizar calendario y emitir cambio
+    if (formatted.length === 10) {
+      const parsed = parseCompleteDDMMYYYY(formatted);
+      if (parsed) {
+        setViewYear(parsed.year);
+        setViewMonth(parsed.month);
+        setDraftDate(parsed);
+        emitChange(parsed.year, parsed.month, parsed.day);
+      }
+    }
+  };
+
+  const handleDateInputBlur = () => {
+    setIsInputFocused(false);
+    if (inputText.trim() === '') {
+      if (dateDisplayText !== '') {
+        setInputText(dateDisplayText);
+      }
+      return;
+    }
+    const parsed = parseCompleteDDMMYYYY(inputText);
+    if (!parsed) {
+      // Si quedó incompleta o inválida, restaurar el último valor válido
+      setInputText(dateDisplayText);
+    } else {
+      // Sincronizar con el valor aceptado por el padre (por si el padre rechazó la fecha)
+      const typedFormatted = `${String(parsed.day).padStart(2, '0')}/${String(parsed.month + 1).padStart(2, '0')}/${String(parsed.year).padStart(4, '0')}`;
+      if (dateDisplayText && dateDisplayText !== typedFormatted) {
+        setInputText(dateDisplayText);
+      }
+    }
+  };
 
   // Check if a day is currently selected
   const isDaySelected = (dayObj) => {
@@ -655,6 +779,8 @@ export default function CustomDatePicker({
 
   const handleClear = (e) => {
     e.stopPropagation();
+    setInputText('');
+    setDraftDate(null);
     if (onChange) {
       onChange({
         target: {
@@ -678,33 +804,80 @@ export default function CustomDatePicker({
 
       {/* Trigger Input Bar */}
       <div
-        className={`erp-datepicker-trigger ${isOpen ? 'active' : ''}`}
+        className={`erp-datepicker-trigger ${isOpen || isInputFocused ? 'active' : ''}`}
         onClick={() => {
           if (!disabled) {
-            updatePosition();
-            setIsOpen(prev => !prev);
-            setShowMonthDropdown(false);
-            setShowYearDropdown(false);
-          }
-        }}
-        tabIndex={disabled ? -1 : 0}
-        onKeyDown={(e) => {
-          if (disabled) return;
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            updatePosition();
-            setIsOpen(prev => !prev);
-          } else if (e.key === 'Escape') {
-            setIsOpen(false);
+            dateInputRef.current?.focus();
+            if (!isOpen) {
+              updatePosition();
+              setIsOpen(true);
+              setShowMonthDropdown(false);
+              setShowYearDropdown(false);
+            }
           }
         }}
       >
-        <span className={`erp-datepicker-text ${!displayText ? 'placeholder' : ''}`}>
-          {displayText || placeholder || defaultPlaceholder}
-        </span>
+        <input
+          ref={dateInputRef}
+          type="text"
+          inputMode="numeric"
+          maxLength={10}
+          disabled={disabled}
+          value={inputText}
+          placeholder={placeholder || defaultPlaceholder}
+          className="erp-datepicker-input"
+          onFocus={() => {
+            if (!disabled) {
+              setIsInputFocused(true);
+              updatePosition();
+              setIsOpen(true);
+              setShowMonthDropdown(false);
+              setShowYearDropdown(false);
+            }
+          }}
+          onBlur={handleDateInputBlur}
+          onChange={handleDateInputChange}
+          onKeyDown={(e) => {
+            if (disabled) return;
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const parsed = parseCompleteDDMMYYYY(inputText);
+              if (parsed) {
+                setViewYear(parsed.year);
+                setViewMonth(parsed.month);
+                setDraftDate(parsed);
+                emitChange(parsed.year, parsed.month, parsed.day);
+                setIsOpen(false);
+              } else if (isDateTime) {
+                handleApply();
+              } else {
+                setIsOpen(false);
+              }
+            } else if (e.key === 'Escape') {
+              setInputText(dateDisplayText);
+              setIsOpen(false);
+              dateInputRef.current?.blur();
+            }
+          }}
+        />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          {value && !disabled && (
+        {timeDisplayText && (
+          <span
+            className="erp-datepicker-time-pill"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!disabled) {
+                updatePosition();
+                setIsOpen(true);
+              }
+            }}
+          >
+            {timeDisplayText}
+          </span>
+        )}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+          {(value || inputText) && !disabled && (
             <button
               type="button"
               className="erp-datepicker-clear-btn"
@@ -715,22 +888,47 @@ export default function CustomDatePicker({
             </button>
           )}
 
-          {/* Calendar SVG Icon */}
-          <svg
-            className="erp-datepicker-icon"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          {/* Calendar SVG Icon (toggles popover) */}
+          <button
+            type="button"
+            tabIndex={-1}
+            disabled={disabled}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!disabled) {
+                updatePosition();
+                setIsOpen(prev => !prev);
+                setShowMonthDropdown(false);
+                setShowYearDropdown(false);
+              }
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: disabled ? 'not-allowed' : 'pointer',
+            }}
+            title="Abrir calendario"
           >
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-            <line x1="16" y1="2" x2="16" y2="6" />
-            <line x1="8" y1="2" x2="8" y2="6" />
-            <line x1="3" y1="10" x2="21" y2="10" />
-          </svg>
+            <svg
+              className="erp-datepicker-icon"
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </button>
         </div>
       </div>
 

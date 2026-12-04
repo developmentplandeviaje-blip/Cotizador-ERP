@@ -11,7 +11,7 @@ import { RegistrarPagoModal } from './modals';
 import { showToast } from '../../utils/toast';
 import { formatEmail, validateEmail, formatTelefono, formatCedula } from '../../utils/validation';
 import { PRODUCT_COLOR_MAP, PRODUCT_TABS } from '../cotizacion/cotizacionConstants';
-import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates, validateHotelTarifaAvailability } from '../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, formatMontoMoneda, getCurrencySymbol, findTarifaForDates, validateHotelTarifaAvailability, calculateHotelTotals, formatHotelPromoSummary } from '../../utils/quotePricing';
 import imgSearch from '../../assets/lupa.svg';
 import imgUsuario from '../../assets/Usuario.svg';
 import imgCalendario from '../../assets/calendario-01.svg';
@@ -226,6 +226,9 @@ const createBlankItem = (tipo, context = {}) => {
           costo_noche_adulto: 0,
           costo_noche_adolescente: 0,
           costo_noche_nino: 0,
+          ninos_gratis: 0,
+          noches_gratis: 0,
+          promocion: 0,
           fecha_checkin: checkin,
           fecha_checkout: checkout,
         },
@@ -398,6 +401,12 @@ export default function EditarCotizacion({
   const [observacion, setObservacion] = useState('');
   const [checkin, setCheckin] = useState('');
   const [checkout, setCheckout] = useState('');
+  const [datesModified, setDatesModified] = useState(false);
+  const todayStr = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, []);
+  const isCheckoutBeforeCheckin = Boolean(checkin && checkout && checkout < checkin);
   const nochesEstadia = useMemo(() => {
     if (!checkin || !checkout) return 0;
     const cIn = Date.parse(`${checkin}T00:00:00Z`);
@@ -405,7 +414,7 @@ export default function EditarCotizacion({
     if (!Number.isFinite(cIn) || !Number.isFinite(cOut)) return 0;
     return Math.max(0, Math.round((cOut - cIn) / 86400000));
   }, [checkin, checkout]);
-  const diasEstadia = nochesEstadia > 0 ? nochesEstadia + 1 : 0;
+  const diasEstadia = checkin && checkout && !isCheckoutBeforeCheckin ? nochesEstadia + 1 : 0;
   const [descuentoAdicional, setDescuentoAdicional] = useState('0');
   const [tipoDescuento, setTipoDescuento] = useState('Porcentaje');
 
@@ -505,6 +514,7 @@ export default function EditarCotizacion({
       const rawCheckout = v.checkout || v.hoteles?.[0]?.fecha_checkout || '';
       setCheckin(rawCheckin ? String(rawCheckin).split('T')[0].split(' ')[0] : '');
       setCheckout(rawCheckout ? String(rawCheckout).split('T')[0].split(' ')[0] : '');
+      setDatesModified(false);
 
       if (v.descuento_porcentaje && Number(v.descuento_porcentaje) > 0) {
         setTipoDescuento('Porcentaje');
@@ -627,6 +637,41 @@ export default function EditarCotizacion({
   const isServicesLocked = useMemo(() => {
     return isConfirmed && !desbloqueoInfo.is_desbloqueado;
   }, [isConfirmed, desbloqueoInfo.is_desbloqueado]);
+
+  // Usuario creador de la ficha y su nivel
+  const creadorInfo = useMemo(() => {
+    const u = venta?.user || venta?.vendedor || (typeof venta?.asesor === 'object' ? venta.asesor : null);
+    const nombre = u
+      ? (`${u.first_name || ''} ${u.last_name || ''}`.trim() || u.name || u.email || '')
+      : (typeof venta?.asesor === 'string' ? venta.asesor.trim() : '');
+    const nivel = u?.level || (u?.id_freelancer ? 'Freelancer' : u?.id_aliado ? 'Aliado' : '');
+    const nivelLower = String(nivel).trim().toLowerCase();
+    let badgeStyle = {
+      background: 'rgba(37, 99, 235, 0.22)',
+      color: '#93C5FD',
+      border: '1px solid rgba(37, 99, 235, 0.45)',
+    };
+    if (nivelLower === 'administrador' || nivelLower === 'admin') {
+      badgeStyle = {
+        background: 'rgba(232, 114, 23, 0.22)',
+        color: '#FDBA74',
+        border: '1px solid rgba(232, 114, 23, 0.45)',
+      };
+    } else if (nivelLower === 'freelancer') {
+      badgeStyle = {
+        background: 'rgba(6, 182, 212, 0.2)',
+        color: '#67E8F9',
+        border: '1px solid rgba(6, 182, 212, 0.4)',
+      };
+    } else if (nivelLower === 'aliado' || Boolean(u?.id_aliado)) {
+      badgeStyle = {
+        background: 'rgba(139, 92, 246, 0.22)',
+        color: '#C4B5FD',
+        border: '1px solid rgba(139, 92, 246, 0.45)',
+      };
+    }
+    return { nombre, nivel, badgeStyle };
+  }, [venta]);
 
   // Conteos de pasajeros por categoría
   const paxCounts = useMemo(() => computePaxCounts(pasajeros), [pasajeros]);
@@ -904,23 +949,35 @@ export default function EditarCotizacion({
           costoUnitAdulto = Number(item.costo) / (noches * prevAdults);
         }
 
-        const precio =
-          (effAdultos * precioUnitAdulto +
-            effAdolescentes * precioUnitAdol +
-            effNinos * precioUnitNino) *
-          noches;
+        const ninosGratis = Number(normalizedData.ninos_gratis || 0) > 0
+          ? Number(normalizedData.ninos_gratis)
+          : Number(tarifa?.ninos_gratis || 0);
+        const nochesGratis = Number(normalizedData.noches_gratis || 0) > 0
+          ? Number(normalizedData.noches_gratis)
+          : Number(tarifa?.noches_gratis || 0);
+        const promocionFlag = (normalizedData.promocion || tarifa?.promocion) ? 1 : 0;
 
-        const costo =
-          (effAdultos * costoUnitAdulto +
-            effAdolescentes * costoUnitAdol +
-            effNinos * costoUnitNino) *
-          noches;
+        const hotelTotals = calculateHotelTotals({
+          adultos: effAdultos,
+          adolescente: effAdolescentes,
+          ninos: effNinos,
+          noches,
+          precio_noche_adulto: precioUnitAdulto,
+          precio_noche_adolescente: precioUnitAdol,
+          precio_noche_nino: precioUnitNino,
+          costo_noche_adulto: costoUnitAdulto,
+          costo_noche_adolescente: costoUnitAdol,
+          costo_noche_nino: costoUnitNino,
+          ninos_gratis: ninosGratis,
+          noches_gratis: nochesGratis,
+        }, noches);
+        const promoTxt = formatHotelPromoSummary(hotelTotals);
 
         return {
           ...item,
-          precio: Math.max(0, precio),
-          costo: Math.max(0, costo),
-          detalle: `${noches} noches • ${dias} días • ${effAdultos} adultos${effAdolescentes ? `, ${effAdolescentes} adol` : ''}, ${effNinos} niños`,
+          precio: hotelTotals.precio,
+          costo: hotelTotals.costo,
+          detalle: `${noches} noches • ${dias} días • ${effAdultos} adultos${effAdolescentes ? `, ${effAdolescentes} adol` : ''}, ${effNinos} niños${promoTxt ? ` • Promo: ${promoTxt}` : ''}`,
           data: {
             ...normalizedData,
             adultos: effAdultos,
@@ -933,6 +990,9 @@ export default function EditarCotizacion({
             costo_noche_adulto: costoUnitAdulto,
             costo_noche_adolescente: costoUnitAdol,
             costo_noche_nino: costoUnitNino,
+            ninos_gratis: ninosGratis,
+            noches_gratis: nochesGratis,
+            promocion: promocionFlag,
           },
         };
       }
@@ -1225,6 +1285,13 @@ export default function EditarCotizacion({
     const rawValue = value && typeof value === 'object' && 'target' in value ? value.target.value : value;
     const cleanValue = typeof rawValue === 'string' ? rawValue.split('T')[0].split(' ')[0].trim() : '';
 
+    if (cleanValue && cleanValue < todayStr) {
+      showToast('La fecha no puede ser anterior a la fecha actual.', 'warning');
+      return;
+    }
+
+    setDatesModified(true);
+
     let newCheckin = checkin;
     let newCheckout = checkout;
     if (field === 'checkin') {
@@ -1279,31 +1346,25 @@ export default function EditarCotizacion({
             costo_noche_adulto: tarifa && Number(tarifa.costo_noche_adulto) > 0 ? tarifa.costo_noche_adulto : item.data?.costo_noche_adulto,
             costo_noche_adolescente: tarifa && Number(tarifa.costo_noche_adolescente) > 0 ? tarifa.costo_noche_adolescente : item.data?.costo_noche_adolescente,
             costo_noche_nino: tarifa && Number(tarifa.costo_noche_nino) > 0 ? tarifa.costo_noche_nino : item.data?.costo_noche_nino,
+            ninos_gratis: tarifa ? Number(tarifa.ninos_gratis || 0) : Number(item.data?.ninos_gratis || 0),
+            noches_gratis: tarifa ? Number(tarifa.noches_gratis || 0) : Number(item.data?.noches_gratis || 0),
+            promocion: tarifa ? (tarifa.promocion ? 1 : 0) : (item.data?.promocion ? 1 : 0),
             moneda: tarifa?.moneda || item.data?.moneda || 'USD',
           };
           const normalizedData = normalizeHotelAdolescentPassengers(itemData, hotel, catalogos.is_freelancer);
           const adultos = Number(normalizedData.adultos || 0);
           const adolescentes = Number(normalizedData.adolescente || 0);
           const ninos = Number(normalizedData.ninos || 0);
-          const precio =
-            (adultos * Number(normalizedData.precio_noche_adulto || 0) +
-              adolescentes * Number(normalizedData.precio_noche_adolescente || 0) +
-              ninos * Number(normalizedData.precio_noche_nino || 0)) *
-            noches;
-
-          const costo =
-            (adultos * Number(normalizedData.costo_noche_adulto || 0) +
-              adolescentes * Number(normalizedData.costo_noche_adolescente || 0) +
-              ninos * Number(normalizedData.costo_noche_nino || 0)) *
-            noches;
+          const hotelTotals = calculateHotelTotals(normalizedData, noches);
+          const promoTxt = formatHotelPromoSummary(hotelTotals);
 
           return {
             ...item,
             data: normalizedData,
-            precio,
-            costo,
+            precio: hotelTotals.precio,
+            costo: hotelTotals.costo,
             moneda: normalizedData.moneda || item.moneda || 'USD',
-            detalle: `${noches} noches • ${dias} días • ${adultos} adultos${adolescentes ? `, ${adolescentes} adol` : ''}, ${ninos} niños`,
+            detalle: `${noches} noches • ${dias} días • ${adultos} adultos${adolescentes ? `, ${adolescentes} adol` : ''}, ${ninos} niños${promoTxt ? ` • Promo: ${promoTxt}` : ''}`,
           };
         })
       );
@@ -1767,8 +1828,12 @@ export default function EditarCotizacion({
       return;
     }
 
-    if (!isServicesLocked && checkin && checkout && nochesEstadia < 1) {
-      showToast('La fecha de Check-out debe ser posterior a la fecha de Check-in (mínimo 1 noche).', 'warning');
+    if (!isServicesLocked && checkin && checkout && checkout < checkin) {
+      showToast('La fecha de Check-out no puede ser anterior a la fecha de Check-in.', 'warning');
+      return;
+    }
+    if (!isServicesLocked && datesModified && ((checkin && checkin < todayStr) || (checkout && checkout < todayStr))) {
+      showToast('Las fechas del viaje no pueden ser anteriores a la fecha actual.', 'warning');
       return;
     }
 
@@ -1826,6 +1891,7 @@ export default function EditarCotizacion({
         if (Array.isArray(res.data.data.totales?.items)) {
           setItems(res.data.data.totales.items);
         }
+        setDatesModified(false);
       } else {
         fetchVentaDetalle();
       }
@@ -1950,6 +2016,36 @@ export default function EditarCotizacion({
                 </span>
               )}
             </div>
+            {creadorInfo.nombre && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginTop: '4px',
+                  flexWrap: 'wrap',
+                  fontSize: '0.82rem',
+                  color: '#CBD5E1',
+                }}
+              >
+                <span style={{ color: '#94A3B8' }}>Creado por:</span>
+                <strong style={{ color: '#FFFFFF', fontWeight: 700 }}>{creadorInfo.nombre}</strong>
+                {creadorInfo.nivel && (
+                  <span
+                    style={{
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      padding: '2px 9px',
+                      borderRadius: '999px',
+                      letterSpacing: '0.2px',
+                      ...creadorInfo.badgeStyle,
+                    }}
+                  >
+                    {creadorInfo.nivel}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -2427,14 +2523,16 @@ export default function EditarCotizacion({
                   fontWeight: 700,
                   padding: '4px 10px',
                   borderRadius: '999px',
-                  background: nochesEstadia > 0 ? 'rgba(59, 130, 246, 0.18)' : 'rgba(245, 158, 11, 0.18)',
-                  border: nochesEstadia > 0 ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(245, 158, 11, 0.45)',
-                  color: nochesEstadia > 0 ? '#93C5FD' : '#FCD34D',
+                  background: !isCheckoutBeforeCheckin ? 'rgba(59, 130, 246, 0.18)' : 'rgba(245, 158, 11, 0.18)',
+                  border: !isCheckoutBeforeCheckin ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(245, 158, 11, 0.45)',
+                  color: !isCheckoutBeforeCheckin ? '#93C5FD' : '#FCD34D',
                 }}
               >
-                {nochesEstadia > 0
-                  ? `${nochesEstadia} ${nochesEstadia === 1 ? 'noche' : 'noches'} • ${diasEstadia} días`
-                  : 'Check-out debe ser posterior al Check-in'}
+                {isCheckoutBeforeCheckin
+                  ? 'Check-out no puede ser anterior al Check-in'
+                  : nochesEstadia === 0
+                  ? '1 día (mismo día)'
+                  : `${nochesEstadia} ${nochesEstadia === 1 ? 'noche' : 'noches'} • ${diasEstadia} días`}
               </span>
             )}
           </div>
@@ -2444,6 +2542,7 @@ export default function EditarCotizacion({
               <label className="erp-label">Fecha Check-in</label>
               <CustomDatePicker
                 value={checkin}
+                min={todayStr}
                 onChange={(e) => handleTravelDateChange('checkin', e.target.value)}
                 disabled={isServicesLocked}
                 placeholder="DD/MM/AAAA"
@@ -2454,7 +2553,7 @@ export default function EditarCotizacion({
               <CustomDatePicker
                 value={checkout}
                 onChange={(e) => handleTravelDateChange('checkout', e.target.value)}
-                min={checkin || undefined}
+                min={checkin && checkin > todayStr ? checkin : todayStr}
                 disabled={isServicesLocked}
                 placeholder="DD/MM/AAAA"
               />

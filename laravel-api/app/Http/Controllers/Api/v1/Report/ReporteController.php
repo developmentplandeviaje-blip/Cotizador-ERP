@@ -51,7 +51,7 @@ class ReporteController extends Controller
             $totalUSD = (float)($v->total_usd ?? 0);
             if ($totalUSD <= 0) {
                 // Cálculo fallback rápido
-                $hTotal = HotelVenta::where('id_venta', $v->id)->sum(DB::raw('(precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_nino * IFNULL(ninos, 0)) * IF(noches > 0, noches, 1)'));
+                $hTotal = HotelVenta::where('id_venta', $v->id)->sum(DB::raw('(precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_adolescente * IFNULL(adolescente, 0) + precio_noche_nino * IF(IFNULL(ninos, 0) > IFNULL(ninos_gratis, 0), IFNULL(ninos, 0) - IFNULL(ninos_gratis, 0), 0)) * IF(IF(noches > 0, noches, 1) > IFNULL(noches_gratis, 0), IF(noches > 0, noches, 1) - IFNULL(noches_gratis, 0), 1)'));
                 $totalUSD = (float)$hTotal;
             }
 
@@ -131,7 +131,7 @@ class ReporteController extends Controller
             // Suma de servicios
             $totalUSD = (float)($v->total_usd ?? 0);
             if ($totalUSD <= 0) {
-                $hTotal = HotelVenta::where('id_venta', $v->id)->sum(DB::raw('(precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_nino * IFNULL(ninos, 0)) * IF(noches > 0, noches, 1)'));
+                $hTotal = HotelVenta::where('id_venta', $v->id)->sum(DB::raw('(precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_adolescente * IFNULL(adolescente, 0) + precio_noche_nino * IF(IFNULL(ninos, 0) > IFNULL(ninos_gratis, 0), IFNULL(ninos, 0) - IFNULL(ninos_gratis, 0), 0)) * IF(IF(noches > 0, noches, 1) > IFNULL(noches_gratis, 0), IF(noches > 0, noches, 1) - IFNULL(noches_gratis, 0), 1)'));
                 $totalUSD = (float)$hTotal;
             }
 

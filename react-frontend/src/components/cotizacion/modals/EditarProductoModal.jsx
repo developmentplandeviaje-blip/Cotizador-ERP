@@ -4,7 +4,7 @@ import CustomSelect from '../../common/CustomSelect';
 import CustomDatePicker from '../../common/CustomDatePicker';
 import CustomNumberInput from '../../common/CustomNumberInput';
 import { formatFlightItinerary, sanitizePrecioCostoValue } from '../../../utils/validation';
-import { normalizeHotelAdolescentPassengers, findTarifaForDates, validateHotelTarifaAvailability } from '../../../utils/quotePricing';
+import { normalizeHotelAdolescentPassengers, findTarifaForDates, validateHotelTarifaAvailability, calculateHotelTotals, formatHotelPromoSummary } from '../../../utils/quotePricing';
 import { showToast } from '../../../utils/toast';
 import HotelAsociadoSelect from '../HotelAsociadoSelect';
 
@@ -53,6 +53,23 @@ function EditarProductoModalContent({
       }
       obsBase = obsBase.replace(/^\[(Individual|Grupo):.*?\]\s*/, '');
 
+      let initialNinosGratis = Number(item.data.ninos_gratis || 0);
+      let initialNochesGratis = Number(item.data.noches_gratis || 0);
+      let initialPromocion = Boolean(item.data.promocion);
+
+      if (tipo === 'hotel' && initialNinosGratis === 0 && initialNochesGratis === 0) {
+        const hotelMatch = (catalogos.hoteles || []).find(h => String(h.id) === String(item.data.id_hotel));
+        const habMatch = (hotelMatch?.habitaciones || []).find(hab => String(hab.id) === String(item.data.id_habitacion));
+        const tarifaMatch = habMatch
+          ? findTarifaForDates(habMatch.tarifas, fechasEfectivas.checkin, fechasEfectivas.checkout)
+          : null;
+        if (tarifaMatch) {
+          initialNinosGratis = Number(tarifaMatch.ninos_gratis || 0);
+          initialNochesGratis = Number(tarifaMatch.noches_gratis || 0);
+          initialPromocion = initialPromocion || Boolean(tarifaMatch.promocion);
+        }
+      }
+
       setFormData({
         ...item.data,
         moneda: item.moneda || item.data?.moneda || 'USD',
@@ -72,6 +89,9 @@ function EditarProductoModalContent({
         ninos: item.data.ninos ?? 0,
         infantes: item.data.infantes ?? 0,
         dias: item.data.dias ?? 1,
+        ninos_gratis: initialNinosGratis,
+        noches_gratis: initialNochesGratis,
+        promocion: initialPromocion,
       });
     }
   }, [item, allPassengers]);
@@ -131,6 +151,9 @@ function EditarProductoModalContent({
           costo_noche_adulto: Number(t.costo_noche_adulto || 0),
           costo_noche_adolescente: Number(t.costo_noche_adolescente || 0),
           costo_noche_nino: Number(t.costo_noche_nino || 0),
+          ninos_gratis: Number(t.ninos_gratis || 0),
+          noches_gratis: Number(t.noches_gratis || 0),
+          promocion: Boolean(t.promocion),
         }));
         return;
       }
@@ -146,6 +169,9 @@ function EditarProductoModalContent({
         costo_noche_adulto: 0,
         costo_noche_adolescente: 0,
         costo_noche_nino: 0,
+        ninos_gratis: 0,
+        noches_gratis: 0,
+        promocion: false,
       }));
       return;
     }
@@ -181,14 +207,20 @@ function EditarProductoModalContent({
     return list.filter(v => String(v.id_vehiculo_agencia || v.agencia?.id) === String(selectedVehiculoAgenciaModalId));
   }, [catalogos.vehiculos, selectedVehiculoAgenciaModalId]);
 
+  const hotelTotals = useMemo(() => {
+    if (tipo !== 'hotel') return null;
+    return calculateHotelTotals({
+      ...formData,
+      adultos: hotelPricingData.adultos,
+      adolescente: hotelPricingData.adolescente,
+    }, nochesHotel);
+  }, [tipo, formData, hotelPricingData, nochesHotel]);
+
   // Live total calculation based on service type
   const totalCalculado = useMemo(() => {
     const d = formData;
     if (tipo === 'hotel') {
-      const subAdultos = Number(hotelPricingData.adultos || 0) * Number(d.precio_noche_adulto || 0) * nochesHotel;
-      const subAdol = Number(hotelPricingData.adolescente || 0) * Number(d.precio_noche_adolescente || 0) * nochesHotel;
-      const subNinos = Number(d.ninos || 0) * Number(d.precio_noche_nino || 0) * nochesHotel;
-      return Math.max(0, subAdultos + subAdol + subNinos);
+      return hotelTotals ? hotelTotals.precio : 0;
     }
     if (tipo === 'vuelo') {
       const subAd = Number(d.adultos || 0) * Number(d.precio_adulto || 0);
@@ -218,7 +250,7 @@ function EditarProductoModalContent({
       return Math.max(0, Number(d.precio || 0));
     }
     return Math.max(0, Number(d.precio || 0));
-  }, [tipo, formData, hotelPricingData, nochesHotel]);
+  }, [tipo, formData, hotelTotals]);
 
   const handleSubmit = (e) => {
     e?.preventDefault();
@@ -266,8 +298,9 @@ function EditarProductoModalContent({
     if (tipo === 'hotel') {
       const hotelObj = (catalogos.hoteles || []).find(h => String(h.id) === String(formData.id_hotel)) || {};
       const habObj = (hotelObj.habitaciones || []).find(hab => String(hab.id) === String(formData.id_habitacion)) || {};
+      const promoTxt = formatHotelPromoSummary(hotelTotals || {});
       updatedTitulo = `${hotelObj.nombre || item.titulo.split(' (')[0]} (${habObj.habitacion || 'Habitación'})`;
-      updatedDetalle = `${nochesHotel} noches • ${diasHotel} días • ${finalData.adultos} adultos${finalData.adolescente ? `, ${finalData.adolescente} adol` : ''}, ${formData.ninos} niños`;
+      updatedDetalle = `${nochesHotel} noches • ${diasHotel} días • ${finalData.adultos} adultos${finalData.adolescente ? `, ${finalData.adolescente} adol` : ''}, ${formData.ninos} niños${promoTxt ? ` • Promo: ${promoTxt}` : ''}`;
       finalData.id_hotel = Number(formData.id_hotel);
       finalData.id_habitacion = Number(formData.id_habitacion || 0);
       finalData.noches = nochesHotel;
@@ -276,6 +309,9 @@ function EditarProductoModalContent({
       finalData.precio_noche_adulto = Number(formData.precio_noche_adulto || 0);
       finalData.precio_noche_adolescente = Number(formData.precio_noche_adolescente || 0);
       finalData.precio_noche_nino = Number(formData.precio_noche_nino || 0);
+      finalData.ninos_gratis = Number(formData.ninos_gratis || 0);
+      finalData.noches_gratis = Number(formData.noches_gratis || 0);
+      finalData.promocion = formData.promocion ? 1 : 0;
     } else if (tipo === 'vuelo') {
       const aeroObj = (catalogos.aerolineas || []).find(a => String(a.id) === String(formData.id_aerolinea)) || {};
       updatedTitulo = `${aeroObj.nombre || 'Aerolínea'} - ${formData.itinerario || 'Ruta'}`;
@@ -428,7 +464,14 @@ function EditarProductoModalContent({
               <label className="erp-label">Hotel</label>
               <CustomSelect
                 value={formData.id_hotel || ''}
-                onChange={e => setFormData({ ...formData, id_hotel: e.target.value, id_habitacion: '' })}
+                onChange={e => setFormData({
+                  ...formData,
+                  id_hotel: e.target.value,
+                  id_habitacion: '',
+                  ninos_gratis: 0,
+                  noches_gratis: 0,
+                  promocion: false,
+                })}
                 searchable={true}
                 style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}
               >
@@ -456,9 +499,31 @@ function EditarProductoModalContent({
 
             <div style={{ gridColumnStart: 2, gridRowStart: 3, minWidth: 0 }}>
               <label className="erp-label">Estadía calculada</label>
-              <div style={{ color: '#CBD5E1', fontSize: '0.875rem', padding: '10px 0' }}>
+              <div style={{ color: '#CBD5E1', fontSize: '0.875rem', padding: '6px 0 4px' }}>
                 {nochesHotel > 0 ? `${nochesHotel} noches · ${diasHotel} días` : 'Verifique las fechas'}
               </div>
+              {hotelTotals && (hotelTotals.ninosGratis > 0 || hotelTotals.nochesGratis > 0) && (
+                <div style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '0.75rem',
+                  fontWeight: '600',
+                  color: (hotelTotals.ninosGratisAplicados > 0 || hotelTotals.nochesGratisAplicadas > 0) ? '#34D399' : '#93C5FD',
+                  background: (hotelTotals.ninosGratisAplicados > 0 || hotelTotals.nochesGratisAplicadas > 0) ? 'rgba(16, 185, 129, 0.14)' : 'rgba(59, 130, 246, 0.14)',
+                  border: (hotelTotals.ninosGratisAplicados > 0 || hotelTotals.nochesGratisAplicadas > 0) ? '1px solid rgba(52, 211, 153, 0.35)' : '1px solid rgba(147, 197, 253, 0.3)',
+                  borderRadius: '999px',
+                  padding: '3px 10px',
+                  marginTop: '2px',
+                }}>
+                  {(hotelTotals.ninosGratisAplicados > 0 || hotelTotals.nochesGratisAplicadas > 0)
+                    ? `Promo aplicada: ${formatHotelPromoSummary(hotelTotals)}`
+                    : `Tarifa incluye: ${formatHotelPromoSummary({
+                        ninosGratisAplicados: hotelTotals.ninosGratis,
+                        nochesGratisAplicadas: hotelTotals.nochesGratis,
+                      })}`}
+                </div>
+              )}
             </div>
 
             <div style={{ gridColumnStart: 1, gridRowStart: 1, minWidth: 0 }}>

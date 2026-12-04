@@ -371,9 +371,9 @@ class DashboardController extends Controller
             9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'
         ];
 
-        $mCurrent = $startDate->copy()->startOfMonth();
-        $mPrev1 = $startDate->copy()->subMonth(1)->startOfMonth();
-        $mPrev2 = $startDate->copy()->subMonth(2)->startOfMonth();
+        $mCurrent = $now->copy()->startOfMonth();
+        $mPrev1 = $mCurrent->copy()->subMonthNoOverflow(1)->startOfMonth();
+        $mPrev2 = $mCurrent->copy()->subMonthNoOverflow(2)->startOfMonth();
 
         $monthWindows = [
             [
@@ -563,7 +563,7 @@ class DashboardController extends Controller
         if (!empty($fichasIds)) {
             $hotelesTotales = DB::table('hotel_venta')
                 ->whereIn('id_venta', $fichasIds)
-                ->select('id_venta', DB::raw('SUM((precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_adolescente * IFNULL(adolescente, 0) + precio_noche_nino * IFNULL(ninos, 0)) * IF(noches > 0, noches, 1)) as total'))
+                ->select('id_venta', DB::raw('SUM((precio_noche_adulto * IF(adultos > 0, adultos, 1) + precio_noche_adolescente * IFNULL(adolescente, 0) + precio_noche_nino * IF(IFNULL(ninos, 0) > IFNULL(ninos_gratis, 0), IFNULL(ninos, 0) - IFNULL(ninos_gratis, 0), 0)) * IF(IF(noches > 0, noches, 1) > IFNULL(noches_gratis, 0), IF(noches > 0, noches, 1) - IFNULL(noches_gratis, 0), 1)) as total'))
                 ->groupBy('id_venta')
                 ->pluck('total', 'id_venta');
 

@@ -1097,6 +1097,33 @@ input[type="radio"] {
   color: #94A3B8;
 }
 
+.erp-datepicker-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #FFFFFF;
+  font-size: inherit;
+  font-family: inherit;
+  padding: 0;
+  margin: 0;
+}
+
+.erp-datepicker-input::placeholder {
+  color: #94A3B8;
+}
+
+.erp-datepicker-time-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #93C5FD;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
 .erp-datepicker-clear-btn {
   background: none;
   border: none;

@@ -171,6 +171,66 @@ export const normalizeHotelAdolescentPassengers = (data, hotel, hideCosts = fals
   };
 };
 
+export const calculateHotelTotals = (data = {}, nochesOverride = null) => {
+  const adultos = Math.max(0, Number(data.adultos ?? 0));
+  const adolescente = Math.max(0, Number(data.adolescente ?? 0));
+  const ninos = Math.max(0, Number(data.ninos ?? 0));
+  const noches = Math.max(
+    0,
+    Number(nochesOverride !== null && nochesOverride !== undefined ? nochesOverride : (data.noches ?? 0))
+  );
+
+  const ninosGratis = Math.max(0, Math.floor(Number(data.ninos_gratis ?? 0) || 0));
+  const nochesGratis = Math.max(0, Math.floor(Number(data.noches_gratis ?? 0) || 0));
+
+  const ninosCobrables = Math.max(0, ninos - ninosGratis);
+  const ninosGratisAplicados = Math.max(0, ninos - ninosCobrables);
+
+  const nochesCobrables = noches > 0 ? Math.max(1, noches - nochesGratis) : 0;
+  const nochesGratisAplicadas = Math.max(0, noches - nochesCobrables);
+
+  const precioAdulto = Number(data.precio_noche_adulto || 0);
+  const precioAdol = Number(data.precio_noche_adolescente || 0);
+  const precioNino = Number(data.precio_noche_nino || 0);
+
+  const costoAdulto = Number(data.costo_noche_adulto || 0);
+  const costoAdol = Number(data.costo_noche_adolescente || 0);
+  const costoNino = Number(data.costo_noche_nino || 0);
+
+  const precio = Math.max(
+    0,
+    (adultos * precioAdulto + adolescente * precioAdol + ninosCobrables * precioNino) * nochesCobrables
+  );
+  const costo = Math.max(
+    0,
+    (adultos * costoAdulto + adolescente * costoAdol + ninosCobrables * costoNino) * nochesCobrables
+  );
+
+  return {
+    precio,
+    costo,
+    noches,
+    nochesGratis,
+    nochesCobrables,
+    nochesGratisAplicadas,
+    ninos,
+    ninosGratis,
+    ninosCobrables,
+    ninosGratisAplicados,
+  };
+};
+
+export const formatHotelPromoSummary = ({ ninosGratisAplicados = 0, nochesGratisAplicadas = 0 } = {}) => {
+  const parts = [];
+  if (ninosGratisAplicados > 0) {
+    parts.push(`${ninosGratisAplicados} ${ninosGratisAplicados === 1 ? 'niño gratis' : 'niños gratis'}`);
+  }
+  if (nochesGratisAplicadas > 0) {
+    parts.push(`${nochesGratisAplicadas} ${nochesGratisAplicadas === 1 ? 'noche gratis' : 'noches gratis'}`);
+  }
+  return parts.join(' • ');
+};
+
 export const formatMontoMoneda = (monto, moneda = 'USD') => {
   const num = Number(monto || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const curr = String(moneda || 'USD').toUpperCase().trim();

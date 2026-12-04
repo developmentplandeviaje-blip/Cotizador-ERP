@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { calculateHotelTotals } from '../../../utils/quotePricing';
 import plantillaVoucherNC from '../../../assets/Plantilla-voucher-NC.png';
 
 // SVG Icons (Estrictamente SVGs de assets, CERO emojis)
@@ -12,43 +13,28 @@ export default function NotaCreditoModal({
 }) {
   const [copied, setCopied] = useState(false);
 
-  // Helper seguro para extraer texto (siempre garantiza devolver string)
+  // Helper seguro para extraer texto
   const getSafeString = (val, fallback = '') => {
-    if (val === null || val === undefined) return fallback;
-    if (typeof val === 'string') return val.trim() ? val : fallback;
+    if (!val && val !== 0) return fallback;
+    if (typeof val === 'string') return val;
     if (typeof val === 'number') return String(val);
     if (typeof val === 'object') {
-      const candidates = [
-        val.nombre,
-        val.nombre_publico,
-        val.name,
-        val.habitacion,
-        val.ubicacion,
-        val.titulo,
-        val.descripcion,
-      ];
-      for (const c of candidates) {
-        if (typeof c === 'string' && c.trim()) return c;
-        if (typeof c === 'number') return String(c);
-      }
-      return fallback;
+      return val.nombre || val.nombre_publico || val.name || val.titulo || val.descripcion || fallback;
     }
     return fallback;
   };
 
   const formatFechaDDMMYYYY = (dateStr) => {
     if (!dateStr || dateStr === 'N/A') return 'N/A';
-    const s = String(dateStr).trim();
-    if (!s || s.startsWith('1970-01-01') || s.startsWith('0000-00-00')) return 'N/A';
     try {
-      const clean = s.split(/[T ]/)[0];
+      const clean = String(dateStr).split('T')[0];
       const parts = clean.split('-');
       if (parts.length === 3) {
         return `${parts[2]}/${parts[1]}/${parts[0]}`;
       }
       return clean;
     } catch {
-      return s;
+      return String(dateStr);
     }
   };
 
@@ -123,20 +109,21 @@ export default function NotaCreditoModal({
     if (Array.isArray(cotizacion.hoteles) && cotizacion.hoteles.length > 0) {
       cotizacion.hoteles.forEach((h, idx) => {
         const nombre = getSafeString(h.hotel, getSafeString(h.nombre, 'Hotel Seleccionado'));
-        const ubicacion = getSafeString(h.hotel?.ubicacion || h.ubicacion, '');
-        const tituloHotel =
-          ubicacion && !nombre.includes('/') && !nombre.toLowerCase().includes(ubicacion.toLowerCase())
-            ? `${nombre} / ${ubicacion}`
-            : nombre;
-        const habitacion = getSafeString(h.habitacion, getSafeString(h.tipo_habitacion, ''));
+        const ubicacion = getSafeString(h.hotel?.ubicacion || h.ubicacion || 'Playa El Agua');
+        const habitacion = getSafeString(h.tipo_habitacion, getSafeString(h.habitacion, 'Estándar'));
         const noches = Number(h.noches || 1);
         const regimen = getSafeString(h.tipo, getSafeString(h.regimen, 'Todo Incluido'));
-        const total = Number(h.total || ((Number(h.precio_noche_adulto || 0) * (h.adultos || 1) + Number(h.precio_noche_nino || 0) * (h.ninos || 0)) * noches) || 0);
+        const { precio: calcTotal } = calculateHotelTotals({
+          ...h,
+          adultos: h.adultos || 1,
+          noches,
+        }, noches);
+        const total = Number(h.total || calcTotal || 0);
 
         lista.push({
           id: `hotel_${idx}`,
-          titulo: tituloHotel,
-          detalle: `${habitacion ? `Habitación: ${habitacion}, ` : ''}Noches: ${noches}, ${regimen}`,
+          titulo: `${nombre} / ${ubicacion}`,
+          detalle: `Habitacion: ${habitacion}, Noches: ${noches}, ${regimen}`,
           precio: total,
         });
       });
