@@ -154,6 +154,19 @@ export default function UserAliadoList({ user: currentUser }) {
     }
   };
 
+  const getInitials = (name) => {
+    const words = String(name || '')
+      .trim()
+      .split(/\s+/)
+      .map((w) => w.replace(/^[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+/, ''))
+      .filter(Boolean);
+    if (words.length === 0) return 'A';
+    if (words.length === 1) return words[0].charAt(0).toUpperCase();
+    const connectors = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'e', 'el']);
+    const secondWord = words.slice(1).find((w) => !connectors.has(w.toLowerCase())) || words[1];
+    return `${words[0].charAt(0)}${secondWord.charAt(0)}`.toUpperCase();
+  };
+
   return (
     <div style={{ width: '100%' }}>
       <div style={{ marginBottom: '6px' }}>
@@ -216,7 +229,10 @@ export default function UserAliadoList({ user: currentUser }) {
         <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, textAlign: 'left', fontSize: '0.875rem' }}>
           <thead>
             <tr style={{ background: '#e8721726' }}>
-              <th onClick={() => handleSort('razon_social')} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.84)', padding: '14px 16px', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', borderTopLeftRadius: '16px', cursor: 'pointer' }}>
+              <th style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.84)', padding: '14px 16px', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', borderTopLeftRadius: '16px' }}>
+                Usuario
+              </th>
+              <th onClick={() => handleSort('razon_social')} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.84)', padding: '14px 16px', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', cursor: 'pointer' }}>
                 Razón Social {getSortIndicator('razon_social')}
               </th>
               <th style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.84)', padding: '14px 16px', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase' }}>
@@ -235,13 +251,33 @@ export default function UserAliadoList({ user: currentUser }) {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan="5" style={{ padding: '40px', textAlign: 'center', color: '#b9c8ddff' }}>Cargando aliados...</td></tr>
+              <tr><td colSpan="6" style={{ padding: '40px', textAlign: 'center', color: '#b9c8ddff' }}>Cargando aliados...</td></tr>
             ) : aliados.length === 0 ? (
-              <tr><td colSpan="5" style={{ padding: '40px', textAlign: 'center', color: '#b9c8ddff' }}>No se encontraron aliados</td></tr>
+              <tr><td colSpan="6" style={{ padding: '40px', textAlign: 'center', color: '#b9c8ddff' }}>No se encontraron aliados</td></tr>
             ) : (
               aliados.map((item) => (
                 <tr key={item.id} style={{ transition: 'background 0.2s' }} onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(157, 175, 206, 0.17)')} onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}>
-                  
+                  {/* Avatar Initials */}
+                  <td style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.51)', padding: '12px 16px' }}>
+                    <div
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '50%',
+                        backgroundColor: '#E87217',
+                        color: '#FFFFFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 700,
+                        fontSize: '0.8125rem',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                      }}
+                    >
+                      {getInitials(item.razon_social)}
+                    </div>
+                  </td>
+
                   <td style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.51)', padding: '12px 16px' }}>
                     <div style={{ fontWeight: 600, color: '#FFFFFF', fontSize: '0.875rem' }}>{item.razon_social}</div>
                     {item.rif && <div style={{ color: '#94A3B8', fontSize: '0.8125rem' }}>RIF: {item.rif}</div>}
