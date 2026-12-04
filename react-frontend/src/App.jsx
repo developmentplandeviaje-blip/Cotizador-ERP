@@ -19,6 +19,7 @@ import RegistroCotizaciones from './components/cotizacion/RegistroCotizaciones';
 import VentasList from './components/ventas/VentasList';
 import MetodoPagoPublico from './components/public/MetodoPagoPublico';
 import Dashboard from './components/dashboard/Dashboard';
+import ReportesView from './components/reportes/ReportesView';
 
 // Configure default base URL for Axios
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
@@ -124,21 +125,23 @@ function App() {
   }, [activeRoute]);
 
   const setActiveRoute = (route) => {
+    const hasQuery = route.includes('?');
+    const targetBase = route.split('?')[0];
     const currentHash = (window.location.hash || '').replace(/^#/, '');
     const currentBase = currentHash.split('?')[0];
 
-    // Si se navega explícitamente a un módulo de ventas desde el menú, limpiar estado de edición previo
-    if (route.startsWith('ventas_')) {
-      const subTipo = route.replace('ventas_', '');
+    // Si se navega explícitamente a un módulo de ventas desde el menú (sin ?editar=), limpiar estado de edición previo
+    if (!hasQuery && targetBase.startsWith('ventas_')) {
+      const subTipo = targetBase.replace('ventas_', '');
       try {
         sessionStorage.removeItem(`editing_venta_${subTipo}`);
       } catch {}
     }
 
-    if (currentBase === route) {
+    if (!hasQuery && currentBase === targetBase) {
       // Si ya estábamos en esta ruta, limpiar parámetros de URL y forzar reseteo a la lista
-      window.location.hash = route;
-      window.dispatchEvent(new CustomEvent('app:reset_view', { detail: route }));
+      window.location.hash = targetBase;
+      window.dispatchEvent(new CustomEvent('app:reset_view', { detail: targetBase }));
     } else {
       window.location.hash = route;
     }
@@ -149,8 +152,17 @@ function App() {
       const base = getBaseRoute(window.location.hash);
       setActiveRouteState(base);
     };
+    const handleUserChanged = (e) => {
+      if (e.detail) {
+        setUser(e.detail);
+      }
+    };
     window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('auth:user_changed', handleUserChanged);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('auth:user_changed', handleUserChanged);
+    };
   }, []);
 
   // Control de Acceso por Rol (RBAC Guard)
@@ -455,9 +467,33 @@ function App() {
       {activeRoute === 'ventas_agencia' && <VentasList tipo="agencia" user={user} />}
       {activeRoute === 'ventas_freelancer' && <VentasList tipo="freelancer" user={user} />}
       {activeRoute === 'ventas_aliados' && <VentasList tipo="aliados" user={user} />}
-      {activeRoute === 'dashboard' && <Dashboard user={user} onNavigate={(route) => setActiveRoute(route)} />}
+      {activeRoute === 'dashboard' && (
+        <Dashboard
+          user={user}
+          onNavigate={(route) => setActiveRoute(route)}
+          onUserChange={(newUser) => setUser(newUser)}
+        />
+      )}
 
-      {activeRoute !== 'servicios_hoteles' && activeRoute !== 'servicios_ubicaciones' && activeRoute !== 'servicios_excursiones' && activeRoute !== 'servicios_paquetes' && activeRoute !== 'servicios_vehiculos' && activeRoute !== 'servicios_traslados' && activeRoute !== 'servicios_aerolineas' && activeRoute !== 'usuarios_agencia' && activeRoute !== 'usuarios_freelancer' && activeRoute !== 'usuarios_aliados' && activeRoute !== 'metodos_pago' && activeRoute !== 'nueva_cotizacion' && activeRoute !== 'ventas_cotizaciones' && activeRoute !== 'ventas_agencia' && activeRoute !== 'ventas_freelancer' && activeRoute !== 'ventas_aliados' && activeRoute !== 'dashboard' && (
+      {[
+        'reportes_comisiones',
+        'reportes_cuentas_cobrar',
+        'reportes_cuentas_pagar',
+        'reportes_pagos_entrantes',
+        'reportes_checkin',
+        'reportes_estado_venta',
+      ].includes(activeRoute) && (
+        <ReportesView activeRoute={activeRoute} user={user} onVolver={() => setActiveRoute('dashboard')} />
+      )}
+
+      {activeRoute !== 'servicios_hoteles' && activeRoute !== 'servicios_ubicaciones' && activeRoute !== 'servicios_excursiones' && activeRoute !== 'servicios_paquetes' && activeRoute !== 'servicios_vehiculos' && activeRoute !== 'servicios_traslados' && activeRoute !== 'servicios_aerolineas' && activeRoute !== 'usuarios_agencia' && activeRoute !== 'usuarios_freelancer' && activeRoute !== 'usuarios_aliados' && activeRoute !== 'metodos_pago' && activeRoute !== 'nueva_cotizacion' && activeRoute !== 'ventas_cotizaciones' && activeRoute !== 'ventas_agencia' && activeRoute !== 'ventas_freelancer' && activeRoute !== 'ventas_aliados' && activeRoute !== 'dashboard' && ![
+        'reportes_comisiones',
+        'reportes_cuentas_cobrar',
+        'reportes_cuentas_pagar',
+        'reportes_pagos_entrantes',
+        'reportes_checkin',
+        'reportes_estado_venta',
+      ].includes(activeRoute) && (
         <div style={{
           background: 'rgba(30, 41, 59, 0.72)',
           border: '1px solid rgba(255, 255, 255, 0.12)',

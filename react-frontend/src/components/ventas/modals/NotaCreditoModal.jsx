@@ -13,28 +13,43 @@ export default function NotaCreditoModal({
 }) {
   const [copied, setCopied] = useState(false);
 
-  // Helper seguro para extraer texto
+  // Helper seguro para extraer texto (siempre garantiza devolver string)
   const getSafeString = (val, fallback = '') => {
-    if (!val && val !== 0) return fallback;
-    if (typeof val === 'string') return val;
+    if (val === null || val === undefined) return fallback;
+    if (typeof val === 'string') return val.trim() ? val : fallback;
     if (typeof val === 'number') return String(val);
     if (typeof val === 'object') {
-      return val.nombre || val.nombre_publico || val.name || val.titulo || val.descripcion || fallback;
+      const candidates = [
+        val.nombre,
+        val.nombre_publico,
+        val.name,
+        val.habitacion,
+        val.ubicacion,
+        val.titulo,
+        val.descripcion,
+      ];
+      for (const c of candidates) {
+        if (typeof c === 'string' && c.trim()) return c;
+        if (typeof c === 'number') return String(c);
+      }
+      return fallback;
     }
     return fallback;
   };
 
   const formatFechaDDMMYYYY = (dateStr) => {
     if (!dateStr || dateStr === 'N/A') return 'N/A';
+    const s = String(dateStr).trim();
+    if (!s || s.startsWith('1970-01-01') || s.startsWith('0000-00-00')) return 'N/A';
     try {
-      const clean = String(dateStr).split('T')[0];
+      const clean = s.split(/[T ]/)[0];
       const parts = clean.split('-');
       if (parts.length === 3) {
         return `${parts[2]}/${parts[1]}/${parts[0]}`;
       }
       return clean;
     } catch {
-      return String(dateStr);
+      return s;
     }
   };
 
@@ -109,8 +124,12 @@ export default function NotaCreditoModal({
     if (Array.isArray(cotizacion.hoteles) && cotizacion.hoteles.length > 0) {
       cotizacion.hoteles.forEach((h, idx) => {
         const nombre = getSafeString(h.hotel, getSafeString(h.nombre, 'Hotel Seleccionado'));
-        const ubicacion = getSafeString(h.hotel?.ubicacion || h.ubicacion || 'Playa El Agua');
-        const habitacion = getSafeString(h.tipo_habitacion, getSafeString(h.habitacion, 'Estándar'));
+        const ubicacion = getSafeString(h.hotel?.ubicacion || h.ubicacion, '');
+        const tituloHotel =
+          ubicacion && !nombre.includes('/') && !nombre.toLowerCase().includes(ubicacion.toLowerCase())
+            ? `${nombre} / ${ubicacion}`
+            : nombre;
+        const habitacion = getSafeString(h.habitacion, getSafeString(h.tipo_habitacion, ''));
         const noches = Number(h.noches || 1);
         const regimen = getSafeString(h.tipo, getSafeString(h.regimen, 'Todo Incluido'));
         const { precio: calcTotal } = calculateHotelTotals({
@@ -122,8 +141,8 @@ export default function NotaCreditoModal({
 
         lista.push({
           id: `hotel_${idx}`,
-          titulo: `${nombre} / ${ubicacion}`,
-          detalle: `Habitacion: ${habitacion}, Noches: ${noches}, ${regimen}`,
+          titulo: tituloHotel,
+          detalle: `${habitacion ? `Habitación: ${habitacion}, ` : ''}Noches: ${noches}, ${regimen}`,
           precio: total,
         });
       });
