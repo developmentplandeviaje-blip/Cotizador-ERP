@@ -4,7 +4,8 @@ export default function DonutKpiCard({
   title = "Clientes",
   legendBlue = { label: "Frecuentes", value: 52 },
   legendOrange = { label: "Nuevos", value: 30 },
-  loading = false
+  loading = false,
+  onClick
 }) {
   const blueVal = Number(legendBlue?.value || 0);
   const orangeVal = Number(legendOrange?.value || 0);
@@ -20,18 +21,40 @@ export default function DonutKpiCard({
   return (
     <div 
       className="dash-card" 
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
       style={{ 
         padding: '16px 18px', 
         display: 'flex', 
         flexDirection: 'column', 
         gap: '12px',
-        minWidth: '185px'
+        minWidth: '185px',
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
       }}
+      onMouseEnter={onClick ? (e) => {
+        e.currentTarget.style.transform = 'translateY(-2px)';
+        e.currentTarget.style.borderColor = 'rgba(96, 165, 250, 0.55)';
+      } : undefined}
+      onMouseLeave={onClick ? (e) => {
+        e.currentTarget.style.transform = 'translateY(0)';
+        e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.16)';
+      } : undefined}
+      title={onClick ? `Ver detalle de ${title}` : undefined}
     >
       {/* Title */}
-      <span style={{ fontSize: '0.95rem', fontWeight: '800', color: '#ffffff', letterSpacing: '0.2px' }}>
-        {title}
-      </span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={{ fontSize: '0.95rem', fontWeight: '800', color: '#ffffff', letterSpacing: '0.2px' }}>
+          {title}
+        </span>
+        {onClick && (
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        )}
+      </div>
 
       {/* Donut and Legend row */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>

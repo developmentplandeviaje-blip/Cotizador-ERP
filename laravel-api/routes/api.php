@@ -168,4 +168,5 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Dashboard
     Route::get('/v1/dashboard/top-ventas', [\App\Http\Controllers\Api\v1\Dashboard\DashboardController::class, 'topVentas']);
+    Route::get('/v1/dashboard/clientes', [\App\Http\Controllers\Api\v1\Dashboard\DashboardController::class, 'clientes']);
 });

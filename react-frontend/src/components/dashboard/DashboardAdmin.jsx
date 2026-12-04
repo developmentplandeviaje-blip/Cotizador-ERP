@@ -126,6 +126,7 @@ export default function DashboardAdmin({ user, onNavigate, onUserChange }) {
                     legendBlue={{ label: "Frecuentes", value: topVentasData.clientes?.frecuentes ?? 0 }}
                     legendOrange={{ label: "Nuevos", value: topVentasData.clientes?.nuevos ?? 0 }}
                     loading={topVentasData.loading}
+                    onClick={() => onNavigate && onNavigate('dashboard_clientes')}
                   />
                   <DonutKpiCard
                     title="Ventas"

@@ -690,4 +690,312 @@ class DashboardController extends Controller
             'fichas_recientes' => $fichasRecientes,
         ]);
     }
+
+    /**
+     * Listado detallado de clientes (Frecuentes vs Nuevos),
+     * gastos acumulados, productos/servicios más comprados y cotizados.
+     */
+    public function clientes(Request $request): JsonResponse
+    {
+        $currentUser = $request->user();
+        $userLevel = strtolower(trim($currentUser?->level ?? ''));
+        $isFreelancer = $userLevel === 'freelancer' || !empty($currentUser?->id_freelancer);
+        $isAliado = $userLevel === 'aliado' || !empty($currentUser?->id_aliado);
+        $isAsesor = $userLevel === 'asesor';
+        $canViewAll = in_array($userLevel, ['admin', 'administrador', 'lider', 'líder', 'operativo', 'administracion', 'administración', 'contabilidad', 'tarifas']);
+
+        $tipo = strtolower(trim((string)$request->input('tipo', 'todos'))); // todos | frecuente | nuevo
+        $search = strtolower(trim((string)$request->input('search', '')));
+        $sort = strtolower(trim((string)$request->input('sort', 'gasto_desc')));
+        $page = max(1, (int)$request->input('page', 1));
+        $perPage = min(50, max(5, (int)$request->input('per_page', 10)));
+
+        $whereDate = "";
+        $params = [];
+
+        if ($request->filled('fecha_inicio') && $request->filled('fecha_fin')) {
+            $startDate = Carbon::parse($request->input('fecha_inicio'))->startOfDay()->toDateTimeString();
+            $endDate = Carbon::parse($request->input('fecha_fin'))->endOfDay()->toDateTimeString();
+            $whereDate = " AND v.fecha_creacion BETWEEN ? AND ? ";
+            $params[] = $startDate;
+            $params[] = $endDate;
+        }
+
+        $userCondition = "";
+        if ($isFreelancer && $currentUser) {
+            $userCondition = " AND v.id_user = ? ";
+            $params[] = $currentUser->id;
+        } elseif ($isAliado && $currentUser) {
+            if (!empty($currentUser->id_aliado)) {
+                $userCondition = " AND (u.id_aliado = ? OR v.id_user = ?) ";
+                $params[] = $currentUser->id_aliado;
+                $params[] = $currentUser->id;
+            } else {
+                $userCondition = " AND v.id_user = ? ";
+                $params[] = $currentUser->id;
+            }
+        } elseif (($isAsesor || !$canViewAll) && $currentUser) {
+            $userCondition = " AND v.id_user = ? ";
+            $params[] = $currentUser->id;
+        }
+
+        // Obtener las relaciones persona_venta -> venta filtradas por rol/fecha
+        $rows = DB::select("
+            SELECT 
+                CONCAT(TRIM(LOWER(p.nombres)), ' ', TRIM(LOWER(COALESCE(p.apellidos, '')))) as nombre_key,
+                TRIM(CONCAT(TRIM(p.nombres), ' ', TRIM(COALESCE(p.apellidos, '')))) as nombre_display,
+                p.tipo_documento,
+                p.documento,
+                p.telefono,
+                p.correo,
+                p.principal,
+                v.id as id_venta,
+                v.estado,
+                v.fecha_creacion,
+                h.total_ocurrencias
+            FROM persona_venta p
+            JOIN ventas v ON p.id_venta = v.id
+            LEFT JOIN user u ON v.id_user = u.id
+            JOIN (
+                SELECT 
+                    CONCAT(TRIM(LOWER(nombres)), ' ', TRIM(LOWER(COALESCE(apellidos, '')))) as nombre_key,
+                    COUNT(*) as total_ocurrencias
+                FROM persona_venta
+                WHERE nombres IS NOT NULL AND TRIM(nombres) != ''
+                GROUP BY CONCAT(TRIM(LOWER(nombres)), ' ', TRIM(LOWER(COALESCE(apellidos, ''))))
+            ) h ON CONCAT(TRIM(LOWER(p.nombres)), ' ', TRIM(LOWER(COALESCE(p.apellidos, '')))) = h.nombre_key
+            WHERE p.nombres IS NOT NULL AND TRIM(p.nombres) != ''
+            {$whereDate}
+            {$userCondition}
+        ", $params);
+
+        // Agrupar por nombre_key
+        $clientsMap = [];
+        $allVentaIds = [];
+
+        foreach ($rows as $r) {
+            $key = trim($r->nombre_key);
+            if ($key === '') continue;
+
+            if (!isset($clientsMap[$key])) {
+                $isFrecuente = ((int)$r->total_ocurrencias) > 1;
+                $clientsMap[$key] = [
+                    'key' => $key,
+                    'nombre' => $r->nombre_display,
+                    'tipo_cliente' => $isFrecuente ? 'frecuente' : 'nuevo',
+                    'ocurrencias' => (int)$r->total_ocurrencias,
+                    'documento' => '',
+                    'telefono' => '',
+                    'correo' => '',
+                    'venta_ids' => [],
+                    'ventas_confirmadas' => 0,
+                    'cotizaciones' => 0,
+                    'ultima_fecha' => null,
+                ];
+            }
+
+            if (empty($clientsMap[$key]['documento']) && !empty($r->documento)) {
+                $doc = trim((string)$r->documento);
+                $tdoc = trim((string)($r->tipo_documento ?? ''));
+                $clientsMap[$key]['documento'] = $tdoc !== '' ? "{$tdoc}-{$doc}" : $doc;
+            }
+            if (empty($clientsMap[$key]['telefono']) && !empty($r->telefono)) {
+                $clientsMap[$key]['telefono'] = trim((string)$r->telefono);
+            }
+            if (empty($clientsMap[$key]['correo']) && !empty($r->correo)) {
+                $clientsMap[$key]['correo'] = trim((string)$r->correo);
+            }
+
+            $vId = (int)$r->id_venta;
+            if (!isset($clientsMap[$key]['venta_ids'][$vId])) {
+                $clientsMap[$key]['venta_ids'][$vId] = true;
+                $allVentaIds[$vId] = true;
+
+                $est = strtolower(trim((string)$r->estado));
+                if ($est === 'venta') {
+                    $clientsMap[$key]['ventas_confirmadas']++;
+                } elseif (str_contains($est, 'cotiz')) {
+                    $clientsMap[$key]['cotizaciones']++;
+                }
+
+                if (!empty($r->fecha_creacion)) {
+                    if ($clientsMap[$key]['ultima_fecha'] === null || $r->fecha_creacion > $clientsMap[$key]['ultima_fecha']) {
+                        $clientsMap[$key]['ultima_fecha'] = $r->fecha_creacion;
+                    }
+                }
+            }
+        }
+
+        $ventaIdsList = array_keys($allVentaIds);
+
+        // Precalcular pagos (gastos acumulados) por id_venta
+        $pagosPorVenta = [];
+        // Precalcular conteo de servicios por id_venta
+        $serviciosPorVenta = [];
+
+        if (!empty($ventaIdsList)) {
+            $chunks = array_chunk($ventaIdsList, 1000);
+            foreach ($chunks as $chunk) {
+                $pagoRows = DB::table('pago_venta')
+                    ->whereIn('id_venta', $chunk)
+                    ->select(
+                        'id_venta',
+                        DB::raw("ROUND(SUM(
+                            CASE 
+                                WHEN moneda_pago = 'EUR' THEN COALESCE(monto_original, monto_usd, 0)
+                                WHEN moneda_pago = 'USD' THEN COALESCE(monto_original, monto_usd, 0)
+                                ELSE COALESCE(monto_usd, 0)
+                            END
+                        ), 2) as total_usd")
+                    )
+                    ->groupBy('id_venta')
+                    ->get();
+
+                foreach ($pagoRows as $pr) {
+                    $pagosPorVenta[(int)$pr->id_venta] = (float)$pr->total_usd;
+                }
+
+                $serviceTables = [
+                    'Hoteles' => 'hotel_venta',
+                    'Vuelos' => 'vuelo_venta',
+                    'Traslados' => 'traslado_venta',
+                    'Excursiones' => 'excursion_venta',
+                    'Paquetes' => 'paquete_venta',
+                    'Vehículos' => 'vehiculo_venta',
+                    'Ferries' => 'ferry_venta',
+                    'Otros' => 'otro_venta',
+                ];
+
+                foreach ($serviceTables as $label => $table) {
+                    $svcRows = DB::table($table)
+                        ->whereIn('id_venta', $chunk)
+                        ->select('id_venta', DB::raw('COUNT(*) as cnt'))
+                        ->groupBy('id_venta')
+                        ->get();
+
+                    foreach ($svcRows as $sr) {
+                        $vid = (int)$sr->id_venta;
+                        if (!isset($serviciosPorVenta[$vid])) {
+                            $serviciosPorVenta[$vid] = [];
+                        }
+                        $serviciosPorVenta[$vid][$label] = ($serviciosPorVenta[$vid][$label] ?? 0) + (int)$sr->cnt;
+                    }
+                }
+            }
+        }
+
+        // Resumen global y armado de registros
+        $totalFrecuentes = 0;
+        $totalNuevos = 0;
+        $totalGastoGlobal = 0.0;
+        $globalServicios = [];
+        $allClients = [];
+
+        foreach ($clientsMap as $c) {
+            if ($c['tipo_cliente'] === 'frecuente') {
+                $totalFrecuentes++;
+            } else {
+                $totalNuevos++;
+            }
+
+            $gastoAcumulado = 0.0;
+            $clientServicios = [];
+            foreach (array_keys($c['venta_ids']) as $vid) {
+                $gastoAcumulado += ($pagosPorVenta[$vid] ?? 0.0);
+                if (!empty($serviciosPorVenta[$vid])) {
+                    foreach ($serviciosPorVenta[$vid] as $sName => $sCnt) {
+                        $clientServicios[$sName] = ($clientServicios[$sName] ?? 0) + $sCnt;
+                        $globalServicios[$sName] = ($globalServicios[$sName] ?? 0) + $sCnt;
+                    }
+                }
+            }
+
+            $totalGastoGlobal += $gastoAcumulado;
+
+            arsort($clientServicios);
+            $topSvcName = !empty($clientServicios) ? array_key_first($clientServicios) : null;
+            $topSvcCount = $topSvcName ? $clientServicios[$topSvcName] : 0;
+
+            $allClients[] = [
+                'nombre' => $c['nombre'],
+                'tipo_cliente' => $c['tipo_cliente'],
+                'ocurrencias' => $c['ocurrencias'],
+                'documento' => $c['documento'],
+                'telefono' => $c['telefono'],
+                'correo' => $c['correo'],
+                'total_fichas' => count($c['venta_ids']),
+                'ventas_confirmadas' => $c['ventas_confirmadas'],
+                'cotizaciones' => $c['cotizaciones'],
+                'gasto_acumulado' => round($gastoAcumulado, 2),
+                'ultima_fecha' => $c['ultima_fecha'] ? Carbon::parse($c['ultima_fecha'])->format('d/m/Y') : '',
+                'ultima_fecha_raw' => $c['ultima_fecha'] ?? '',
+                'producto_top' => $topSvcName,
+                'producto_top_count' => $topSvcCount,
+                'servicios' => $clientServicios,
+            ];
+        }
+
+        // Filtrado por tipo y búsqueda
+        $filtered = array_values(array_filter($allClients, function ($item) use ($tipo, $search) {
+            if ($tipo === 'frecuente' && $item['tipo_cliente'] !== 'frecuente') return false;
+            if ($tipo === 'nuevo' && $item['tipo_cliente'] !== 'nuevo') return false;
+
+            if ($search !== '') {
+                $haystack = strtolower(
+                    $item['nombre'] . ' ' .
+                    $item['documento'] . ' ' .
+                    $item['telefono'] . ' ' .
+                    $item['correo'] . ' ' .
+                    ($item['producto_top'] ?? '')
+                );
+                if (!str_contains($haystack, $search)) return false;
+            }
+            return true;
+        }));
+
+        // Ordenamiento
+        usort($filtered, function ($a, $b) use ($sort) {
+            return match ($sort) {
+                'fichas_desc' => $b['total_fichas'] <=> $a['total_fichas'] ?: $b['gasto_acumulado'] <=> $a['gasto_acumulado'],
+                'reciente_desc' => strcmp($b['ultima_fecha_raw'], $a['ultima_fecha_raw']),
+                'nombre_asc' => strcasecmp($a['nombre'], $b['nombre']),
+                default => $b['gasto_acumulado'] <=> $a['gasto_acumulado'] ?: $b['total_fichas'] <=> $a['total_fichas'],
+            };
+        });
+
+        $totalFiltered = count($filtered);
+        $lastPage = max(1, (int)ceil($totalFiltered / $perPage));
+        $safePage = min($page, $lastPage);
+        $offset = ($safePage - 1) * $perPage;
+        $paginated = array_slice($filtered, $offset, $perPage);
+
+        arsort($globalServicios);
+        $topServiciosList = [];
+        $totalServiciosCount = array_sum($globalServicios);
+        foreach ($globalServicios as $sName => $sCnt) {
+            $topServiciosList[] = [
+                'nombre' => $sName,
+                'cantidad' => $sCnt,
+                'porcentaje' => $totalServiciosCount > 0 ? round(($sCnt / $totalServiciosCount) * 100, 1) : 0,
+            ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'summary' => [
+                'total_clientes' => $totalFrecuentes + $totalNuevos,
+                'frecuentes' => $totalFrecuentes,
+                'nuevos' => $totalNuevos,
+                'gasto_acumulado_total' => round($totalGastoGlobal, 2),
+                'top_servicios' => $topServiciosList,
+            ],
+            'data' => $paginated,
+            'meta' => [
+                'current_page' => $safePage,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'last_page' => $lastPage,
+            ],
+        ]);
+    }
 }

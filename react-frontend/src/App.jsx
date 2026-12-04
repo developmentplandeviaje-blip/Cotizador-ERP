@@ -19,6 +19,7 @@ import RegistroCotizaciones from './components/cotizacion/RegistroCotizaciones';
 import VentasList from './components/ventas/VentasList';
 import MetodoPagoPublico from './components/public/MetodoPagoPublico';
 import Dashboard from './components/dashboard/Dashboard';
+import ClientesDashboardView from './components/dashboard/ClientesDashboardView';
 import ReportesView from './components/reportes/ReportesView';
 
 // Configure default base URL for Axios
@@ -40,6 +41,7 @@ axios.interceptors.request.use(
 // Route metadata dictionary
 const routeTitles = {
   dashboard: { parent: 'General', title: 'Dashboard' },
+  dashboard_clientes: { parent: 'Dashboard', title: 'Clientes' },
   nueva_cotizacion: { parent: 'Cotizaciones', title: 'Nueva Cotización' },
   ventas_cotizaciones: { parent: 'Ventas', title: 'Registro de Cotizaciones' },
   ventas_agencia: { parent: 'Ventas', title: 'Agencia' },
@@ -474,6 +476,9 @@ function App() {
           onUserChange={(newUser) => setUser(newUser)}
         />
       )}
+      {activeRoute === 'dashboard_clientes' && (
+        <ClientesDashboardView onBack={() => setActiveRoute('dashboard')} />
+      )}
 
       {[
         'reportes_comisiones',
@@ -486,7 +491,7 @@ function App() {
         <ReportesView activeRoute={activeRoute} user={user} onVolver={() => setActiveRoute('dashboard')} />
       )}
 
-      {activeRoute !== 'servicios_hoteles' && activeRoute !== 'servicios_ubicaciones' && activeRoute !== 'servicios_excursiones' && activeRoute !== 'servicios_paquetes' && activeRoute !== 'servicios_vehiculos' && activeRoute !== 'servicios_traslados' && activeRoute !== 'servicios_aerolineas' && activeRoute !== 'usuarios_agencia' && activeRoute !== 'usuarios_freelancer' && activeRoute !== 'usuarios_aliados' && activeRoute !== 'metodos_pago' && activeRoute !== 'nueva_cotizacion' && activeRoute !== 'ventas_cotizaciones' && activeRoute !== 'ventas_agencia' && activeRoute !== 'ventas_freelancer' && activeRoute !== 'ventas_aliados' && activeRoute !== 'dashboard' && ![
+      {activeRoute !== 'servicios_hoteles' && activeRoute !== 'servicios_ubicaciones' && activeRoute !== 'servicios_excursiones' && activeRoute !== 'servicios_paquetes' && activeRoute !== 'servicios_vehiculos' && activeRoute !== 'servicios_traslados' && activeRoute !== 'servicios_aerolineas' && activeRoute !== 'usuarios_agencia' && activeRoute !== 'usuarios_freelancer' && activeRoute !== 'usuarios_aliados' && activeRoute !== 'metodos_pago' && activeRoute !== 'nueva_cotizacion' && activeRoute !== 'ventas_cotizaciones' && activeRoute !== 'ventas_agencia' && activeRoute !== 'ventas_freelancer' && activeRoute !== 'ventas_aliados' && activeRoute !== 'dashboard' && activeRoute !== 'dashboard_clientes' && ![
         'reportes_comisiones',
         'reportes_cuentas_cobrar',
         'reportes_cuentas_pagar',
