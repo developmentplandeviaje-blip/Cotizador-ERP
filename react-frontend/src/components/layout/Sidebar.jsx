@@ -339,7 +339,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
         {canViewVentas && (
           <div>
             <button
-              className={`liquid-glass-btn ${isParentActive('ventas') ? 'active-parent' : ''}`}
+              className="liquid-glass-btn"
               title={isCollapsed ? 'Ventas' : undefined} onClick={() => toggleMenu('ventas')}
               style={{
                 ...navButtonStyle,
@@ -429,7 +429,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
         {canViewReportes && (
           <div>
             <button
-              className={`liquid-glass-btn ${isParentActive('reportes') ? 'active-parent' : ''}`}
+              className="liquid-glass-btn"
               title={isCollapsed ? 'Reportes' : undefined} onClick={() => toggleMenu('reportes')}
               style={{
                 ...navButtonStyle,
@@ -460,7 +460,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
                   .map(sub => (
                   <button
                     key={sub.id}
-                    className="liquid-glass-sub-btn"
+                    className={`liquid-glass-sub-btn ${isRouteActive(sub.id) ? 'active-route' : ''}`}
                     title={isCollapsed ? sub.label : undefined} onClick={() => onNavigate(sub.id)}
                     style={{
                       ...subnavButtonStyle,
@@ -500,7 +500,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
             <div className="submenu-container" style={submenuContainerStyle}>
               {/* Hoteles */}
               <button
-                className="liquid-glass-sub-btn"
+                className={`liquid-glass-sub-btn ${isRouteActive('servicios_hoteles') ? 'active-route' : ''}`}
                 title={isCollapsed ? 'Hoteles' : undefined} onClick={() => onNavigate('servicios_hoteles')}
                 style={{
                   ...subnavButtonStyle,
@@ -517,7 +517,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
               {/* Excursiones */}
               {!isOperativo && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('servicios_excursiones') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Excursiones' : undefined} onClick={() => onNavigate('servicios_excursiones')}
                   style={{
                     ...subnavButtonStyle,
@@ -535,7 +535,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
               {/* Paquetes */}
               {!isOperativo && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('servicios_paquetes') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Paquetes' : undefined} onClick={() => onNavigate('servicios_paquetes')}
                   style={{
                     ...subnavButtonStyle,
@@ -552,7 +552,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
 
               {/* Traslados */}
               <button
-                className="liquid-glass-sub-btn"
+                className={`liquid-glass-sub-btn ${isRouteActive('servicios_traslados') ? 'active-route' : ''}`}
                 title={isCollapsed ? 'Traslados' : undefined} onClick={() => onNavigate('servicios_traslados')}
                 style={{
                   ...subnavButtonStyle,
@@ -569,7 +569,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
               {/* Vehículos */}
               {!isOperativo && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('servicios_vehiculos') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Vehículos' : undefined} onClick={() => onNavigate('servicios_vehiculos')}
                   style={{
                     ...subnavButtonStyle,
@@ -587,7 +587,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
               {/* Aerolíneas */}
               {!isOperativo && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('servicios_aerolineas') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Aerolíneas' : undefined} onClick={() => onNavigate('servicios_aerolineas')}
                   style={{
                     ...subnavButtonStyle,
@@ -605,7 +605,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
               {/* Ubicaciones */}
               {!isOperativo && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('servicios_ubicaciones') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Ubicaciones' : undefined} onClick={() => onNavigate('servicios_ubicaciones')}
                   style={{
                     ...subnavButtonStyle,
@@ -626,7 +626,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
         {/* 6. Gastos (Solo Administrador) */}
         {canViewGastos && (
           <button
-            className="liquid-glass-btn"
+            className={`liquid-glass-btn ${isRouteActive('gastos') ? 'active-route' : ''}`}
             title={isCollapsed ? 'Gastos' : undefined} onClick={() => onNavigate('gastos')}
             style={{
               ...navButtonStyle,
@@ -644,7 +644,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
         {/* 7. Métodos de pago (Solo Administrador y Administración) */}
         {canViewMetodosPago && (
           <button
-            className="liquid-glass-btn"
+            className={`liquid-glass-btn ${isRouteActive('metodos_pago') ? 'active-route' : ''}`}
             title={isCollapsed ? 'Métodos de pago' : undefined} onClick={() => onNavigate('metodos_pago')}
             style={{
               ...navButtonStyle,
@@ -680,7 +680,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
             <div className="submenu-container" style={submenuContainerStyle}>
               {canViewAgenciaUsers && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('usuarios_agencia') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Usuarios Agencia' : undefined} onClick={() => onNavigate('usuarios_agencia')}
                   style={{
                     ...subnavButtonStyle,
@@ -697,7 +697,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
 
               {canViewFreelancerUsers && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('usuarios_freelancer') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Usuarios Freelancer' : undefined} onClick={() => onNavigate('usuarios_freelancer')}
                   style={{
                     ...subnavButtonStyle,
@@ -714,7 +714,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
 
               {canViewAliadosUsers && (
                 <button
-                  className="liquid-glass-sub-btn"
+                  className={`liquid-glass-sub-btn ${isRouteActive('usuarios_aliados') ? 'active-route' : ''}`}
                   title={isCollapsed ? 'Usuarios Aliados' : undefined} onClick={() => onNavigate('usuarios_aliados')}
                   style={{
                     ...subnavButtonStyle,
@@ -820,7 +820,7 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
 
         <button
           type="button"
-          className={`liquid-glass-btn ${isParentActive('perfil') || openMenus.perfil ? 'active-parent' : ''}`}
+          className="liquid-glass-btn"
           title={isCollapsed ? 'Perfil' : undefined}
           onClick={() => toggleMenu('perfil')}
           style={{
@@ -879,26 +879,26 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
           z-index: 3;
         }
 
-        /* LIQUID GLASS HOVER EFFECT (Explore pill style in expanded mode) */
+        /* LIQUID GLASS HOVER EFFECT (Expanded mode - clear selection highlight on cursor hover) */
         .sidebar-container:not(.collapsed) .liquid-glass-btn:hover,
         .sidebar-container:not(.collapsed) .liquid-glass-sub-btn:hover {
-          background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 45%, rgba(255, 255, 255, 0.16) 100%) !important;
+          background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0.16) 100%) !important;
           backdrop-filter: blur(14px) saturate(190%) !important;
           -webkit-backdrop-filter: blur(14px) saturate(190%) !important;
-          border: 1px solid rgba(255, 255, 255, 0.48) !important;
+          border: 1px solid rgba(255, 255, 255, 0.55) !important;
           box-shadow: 
             inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.85),
             inset 0 -1.5px 2px 0 rgba(255, 255, 255, 0.25),
-            inset 0 0 12px 0 rgba(255, 255, 255, 0.1),
+            inset 0 0 12px 0 rgba(255, 255, 255, 0.12),
             0 8px 20px 0 rgba(0, 0, 0, 0.35),
-            0 0 14px 0 rgba(255, 255, 255, 0.18) !important;
+            0 0 14px 0 rgba(255, 255, 255, 0.2) !important;
           transform: translateX(3px) scale(1.01) !important;
         }
 
         .sidebar-container:not(.collapsed) .liquid-glass-btn:hover::before,
         .sidebar-container:not(.collapsed) .liquid-glass-sub-btn:hover::before {
-          opacity: 1;
-          transform: translateY(0);
+          opacity: 1 !important;
+          transform: translateY(0) !important;
         }
 
         .sidebar-container:not(.collapsed) .liquid-glass-btn:active,
@@ -921,8 +921,9 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
             0 4px 12px rgba(232, 114, 23, 0.2) !important;
         }
 
-        .sidebar-container:not(.collapsed) .liquid-glass-btn.active-parent {
-          border: 1px solid rgba(232, 114, 23, 0.35) !important;
+        .sidebar-container:not(.collapsed) .liquid-glass-btn.active-route::before,
+        .sidebar-container:not(.collapsed) .liquid-glass-sub-btn.active-route::before {
+          opacity: 0 !important;
         }
 
         /* ========================================================= */
@@ -1084,9 +1085,9 @@ export default function Sidebar({ activeRoute, onNavigate, onLogout, user }) {
             0 0 14px rgba(232, 114, 23, 0.4) !important;
         }
 
-        .sidebar-container.collapsed .liquid-glass-btn.active-parent {
-          border: 1px solid rgba(232, 114, 23, 0.45) !important;
-          border-radius: 50% !important;
+        .sidebar-container.collapsed .liquid-glass-btn.active-route::before,
+        .sidebar-container.collapsed .liquid-glass-sub-btn.active-route::before {
+          opacity: 0 !important;
         }
       `}</style>
     </aside>
